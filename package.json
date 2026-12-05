@@ -1,0 +1,18 @@
+{
+  "name": "invoiceiq",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix client install && cd server && uv sync",
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down",
+    "server:dev": "cd server && uv run uvicorn app.main:app --reload --port 8000",
+    "server:test": "cd server && uv run pytest",
+    "server:lint": "cd server && uv run ruff check .",
+    "server:format": "cd server && uv run ruff format .",
+    "server:typecheck": "cd server && uv run mypy app tests alembic",
+    "server:migrate": "cd server && uv run alembic upgrade head",
+    "client:dev": "npm --prefix client run dev",
+    "client:build": "npm --prefix client run build",
+    "client:test": "npm --prefix client test"
+  }
+}

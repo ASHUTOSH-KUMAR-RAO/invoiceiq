@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: invoiceiq-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: invoiceiq
+      POSTGRES_PASSWORD: invoiceiq
+      POSTGRES_DB: invoiceiq
+    ports:
+      - "5439:5432" # 5439 chosen because 5432-5436 are commonly taken
+    volumes:
+      - invoiceiq-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoiceiq -d invoiceiq"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  invoiceiq-pgdata:
