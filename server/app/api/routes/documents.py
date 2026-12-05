@@ -93,7 +93,7 @@ async def stream(request: Request, ctx: Ctx) -> StreamingResponse:
                 except TimeoutError:
                     yield ": keep-alive\n\n"
                     continue
-                yield f"event: {event['type']}\ndata: {json.dumps(event['document'])}\n\n"
+                yield f"event: {event['type']}\ndata: {json.dumps(event[event['type']])}\n\n"
         finally:
             hub.unsubscribe(org_id, q)
 

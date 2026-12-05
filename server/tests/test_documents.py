@@ -338,10 +338,14 @@ async def test_progress_stages_are_published(client: AsyncClient, worker: Worker
     q = hub.subscribe(org)
     await upload_ok(client, s, "inv.pdf", samples.digital_pdf())
     await process(worker)
-    events = []
+    raw = []
     while not q.empty():
-        events.append(q.get_nowait()["document"])
+        raw.append(q.get_nowait())
+    events = [e["document"] for e in raw if e["type"] == "document"]
     stages = [e["stage"] for e in events]
+    # Phase 4: the next queue step announces its own progress on the same stream.
+    steps = [e["invoice"]["stage"] for e in raw if e["type"] == "invoice"]
+    assert "Extracting fields" in steps and "Validating" in steps, steps
     for expected in ("Queued", "Checking file", "Reading pages", "Creating previews", "Done"):
         assert expected in stages, stages
     progress = [e["progress"] for e in events]

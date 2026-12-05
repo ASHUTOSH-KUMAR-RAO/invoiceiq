@@ -22,6 +22,11 @@ export async function register(context: BrowserContext): Promise<Creds> {
   return creds
 }
 
+export const authHeaders = async (context: BrowserContext, creds: Creds) => {
+  const login = await context.request.post('/api/auth/login', { headers: ORIGIN, data: creds })
+  return { ...ORIGIN, Authorization: `Bearer ${((await login.json()) as { data: { access_token: string } }).data.access_token}` }
+}
+
 export const savedCreds = (): Creds => JSON.parse(readFileSync(AUTH, 'utf8')) as Creds
 
 export async function signIn(context: BrowserContext, creds: Creds) {
@@ -31,3 +36,23 @@ export async function signIn(context: BrowserContext, creds: Creds) {
 }
 
 export const setTheme = (page: Page, theme: 'light' | 'dark') => page.addInitScript((t) => localStorage.setItem('invoiceiq-theme', t), theme)
+
+/** Uploads sample files straight to the API and waits until every invoice has been extracted. */
+export async function seedInvoices(context: BrowserContext, creds: Creds, names: string[]) {
+  const login = await context.request.post('/api/auth/login', { headers: ORIGIN, data: creds })
+  const auth = { ...ORIGIN, Authorization: `Bearer ${((await login.json()) as { data: { access_token: string } }).data.access_token}` }
+  for (const name of names) {
+    const res = await context.request.post('/api/documents', {
+      headers: auth,
+      multipart: { files: { name, mimeType: 'application/pdf', buffer: readFileSync(sample(name)) } },
+    })
+    if (res.status() !== 202) throw new Error(`upload ${name} failed: ${res.status()}`)
+  }
+  for (let i = 0; i < 120; i++) {
+    const res = await context.request.get('/api/invoices?limit=50', { headers: auth })
+    const items = ((await res.json()) as { data: { items: { status: string; filename: string }[] } }).data.items
+    if (items.length >= names.length && items.every((it) => it.status !== 'EXTRACTING')) return
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  throw new Error('invoices were not extracted in time')
+}

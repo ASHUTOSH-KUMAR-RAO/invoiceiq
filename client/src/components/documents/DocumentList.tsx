@@ -14,7 +14,7 @@ import { useAuth } from '@/providers/auth'
 import { useLiveConnected } from '@/providers/live'
 import { DocStatusBadge, ProgressBar } from './status'
 
-export function Thumb({ doc, className }: { doc: Doc; className?: string }) {
+export function Thumb({ doc, className }: { doc: Pick<Doc, 'id' | 'has_thumbnail'>; className?: string }) {
   const { url } = useBlobUrl(doc.has_thumbnail ? `/documents/${doc.id}/thumbnail` : null)
   return (
     <div className={cn('grid shrink-0 place-items-center overflow-hidden rounded-md border bg-muted text-muted-foreground', className)}>

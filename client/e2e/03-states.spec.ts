@@ -43,10 +43,16 @@ for (const theme of ['light', 'dark'] as const) {
         doc({ id: '00000000-0000-4000-8000-000000000003', original_filename: 'broken.pdf', status: 'FAILED', progress: 30, stage: 'Failed', error_code: 'processing_failed' }),
       ]
 
+      const invoice = {
+        id: '00000000-0000-4000-8000-0000000000aa', status: 'NEEDS_REVIEW', stage: null, error_message: null, filename: 'acme.pdf', vendor_id: null, vendor_name: 'Acme Traders',
+        vendor_gstin: null, invoice_number: 'INV-1', invoice_date: '2026-12-01', due_date: null, currency: 'INR', total: '123456.00', extraction_source: 'RULES', fallback_reason: 'no_api_key',
+        errors_open: 1, warnings_open: 2, has_thumbnail: false, created_at: '2026-12-05T08:00:00Z', updated_at: '2026-12-05T08:00:00Z',
+      }
+      await page.route('**/api/documents?*', (route) => ok(route, { items, next_cursor: null }))
       // loading skeleton
-      await page.route('**/api/documents?*', async (route) => {
+      await page.route('**/api/invoices?*', async (route) => {
         await new Promise((r) => setTimeout(r, 1500))
-        await ok(route, { items, next_cursor: 'more' })
+        await ok(route, { items: [invoice], next_cursor: 'more' })
       })
       await page.goto('/invoices')
       await expect(page.getByRole('status', { name: 'Loading invoices' })).toBeVisible()
@@ -54,6 +60,8 @@ for (const theme of ['light', 'dark'] as const) {
 
       // in-progress rows + Load more
       await expect(page.getByRole('progressbar', { name: /Running OCR reading.png/ })).toHaveAttribute('aria-valuenow', '45')
+      await expect(page.getByText('₹1,23,456.00')).toBeVisible()
+      await expect(page.getByText('3 open issues')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible()
       await clean(page, 'progress list')
       if (width === 375) await page.screenshot({ path: `e2e/shots/progress-${width}-${theme}.png`, fullPage: true })
@@ -65,16 +73,16 @@ for (const theme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape')
 
       // filtered-empty state
-      await page.unroute('**/api/documents?*')
-      await page.route('**/api/documents?*', (route) => ok(route, { items: [], next_cursor: null }))
-      await page.getByLabel('Search by filename').fill('zzz')
+      await page.unroute('**/api/invoices?*')
+      await page.route('**/api/invoices?*', (route) => ok(route, { items: [], next_cursor: null }))
+      await page.getByLabel(/Search invoices/).fill('zzz')
       await expect(page.getByText('No matching invoices')).toBeVisible()
       await clean(page, 'filtered empty')
 
       // error state
-      await page.unroute('**/api/documents?*')
-      await page.route('**/api/documents?*', (route) => route.fulfill({ status: 500, json: { success: false, message: 'Something went wrong on our side.', data: null, error: { code: 'internal_error', details: null } } }))
-      await page.getByLabel('Search by filename').fill('yyy')
+      await page.unroute('**/api/invoices?*')
+      await page.route('**/api/invoices?*', (route) => route.fulfill({ status: 500, json: { success: false, message: 'Something went wrong on our side.', data: null, error: { code: 'internal_error', details: null } } }))
+      await page.getByLabel(/Search invoices/).fill('yyy')
       await expect(page.getByRole('alert').filter({ hasText: 'couldn’t load your invoices' })).toBeVisible({ timeout: 15_000 })
       await clean(page, 'error state')
     })
@@ -112,5 +120,5 @@ test('drag and drop uploads a file', async ({ page }) => {
   await page.getByText('Drag invoices here').dispatchEvent('dragenter', { dataTransfer: data })
   await expect(page.getByText('Drop to upload')).toBeVisible()
   await page.getByText('Drop to upload').dispatchEvent('drop', { dataTransfer: data })
-  await expect(page.getByRole('region', { name: 'Documents' }).getByRole('link', { name: 'dropped.pdf' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('listitem').filter({ hasText: 'dropped.pdf' }).first()).toBeVisible({ timeout: 15_000 })
 })

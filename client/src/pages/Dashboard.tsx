@@ -1,11 +1,12 @@
 import { MotionConfig } from 'framer-motion'
-import { ArrowRight, UploadCloud } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ScanSearch, UploadCloud } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DeleteDialog, DocRow, ListSkeleton, useCanDelete } from '@/components/documents/DocumentList'
 import { Button } from '@/components/ui/button'
 import { RoleBadge } from '@/components/ui/role-badge'
 import { errorText, useDocuments, type Doc } from '@/lib/documents'
+import { useSummary } from '@/lib/invoices'
 import { ROLE_INFO } from '@/lib/types'
 import { useAuth } from '@/providers/auth'
 import { useLiveConnected } from '@/providers/live'
@@ -21,6 +22,7 @@ export default function Dashboard() {
   const canDelete = useCanDelete()
   const [deleting, setDeleting] = useState<Doc | null>(null)
   const recent = useDocuments(me?.active_organization.id, { status: 'ALL', q: '' }, { limit: 5, poll: !connected })
+  const summary = useSummary(me?.active_organization.id, !connected)
   if (!me || !role) return null
   const org = me.active_organization
   const items = recent.data?.pages[0]?.items ?? []
@@ -44,7 +46,28 @@ export default function Dashboard() {
           </Button>
         </div>
 
-        <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
+        <ul aria-label="Invoices by status" className="mt-10 grid gap-4 sm:grid-cols-2">
+          {([
+            { key: 'NEEDS_REVIEW', label: 'Needs review', hint: 'Fields to check before approval', icon: ScanSearch, token: 'pending' },
+            { key: 'READY_FOR_APPROVAL', label: 'Ready for approval', hint: 'Checked and clean', icon: CheckCircle2, token: 'approved' },
+          ] as const).map(({ key, label, hint, icon: Icon, token }) => (
+            <li key={key}>
+            <Link to={`/invoices?status=${key}`} className="sheet group flex items-center gap-4 p-5 transition-shadow hover:shadow-md">
+              <span className="grid size-12 shrink-0 place-items-center rounded-full" style={{ background: `var(--st-${token}-bg)`, color: `var(--st-${token}-fg)` }}>
+                <Icon className="size-6" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <span className="block text-sm font-medium text-muted-foreground">{label}</span>
+                <strong className="num block text-3xl font-semibold">{summary.isError ? '—' : (summary.data?.counts[key] ?? '…')}</strong>
+                <span className="block text-xs text-muted-foreground">{hint}</span>
+              </div>
+              <ArrowRight className="ml-auto size-5 text-muted-foreground transition-transform group-hover:translate-x-1" aria-hidden="true" />
+            </Link>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
           <div className="sheet overflow-hidden">
             <div className="flex items-center justify-between border-b px-5 py-4">
               <h2 className="text-xl font-semibold">Recent documents</h2>

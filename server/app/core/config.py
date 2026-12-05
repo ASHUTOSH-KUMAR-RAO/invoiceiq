@@ -53,6 +53,18 @@ class Settings(BaseSettings):
     stale_job_seconds: int = 180
     events_max_seconds: int = 600
 
+    # Phase 4: AI extraction. Without GROQ_API_KEY the rule-based extractor is used.
+    groq_api_key: str | None = None
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_timeout: float = 45.0
+    ai_max_attempts: int = Field(default=3, ge=1, le=5)
+    ai_backoff_seconds: float = 1.0
+    ai_concurrency: int = Field(default=4, ge=1, le=32)
+    ai_org_per_minute: int = Field(default=20, ge=1)
+    ai_max_chars: int = 24_000
+    low_confidence: float = 0.6
+
     @field_validator("database_url", "direct_url")
     @classmethod
     def _normalize_db(cls, v: str | None) -> str | None:

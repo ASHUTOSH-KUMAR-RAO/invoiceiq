@@ -16,46 +16,33 @@ test('upload, validate, read and inspect invoices', async ({ page, context }) =>
   await expect(page.getByText('This PDF is password-protected. Remove the password, then upload it again.')).toBeVisible()
   await page.screenshot({ path: 'e2e/shots/upload-errors.png', fullPage: false })
 
-  // Live progress: both valid files end up read without any manual refresh.
-  const docs = page.getByRole('region', { name: 'Documents' })
-  await expect(docs.getByRole('listitem').filter({ hasText: 'Text ready' })).toHaveCount(4, { timeout: 90_000 })
+  // Live progress: files are read, then fields are extracted, without any manual refresh.
+  const list = page.getByRole('region', { name: 'Invoices' })
+  await expect(list.getByRole('listitem').filter({ hasText: /Needs review|Ready for approval/ })).toHaveCount(4, { timeout: 120_000 })
   expect(streams.length).toBeGreaterThan(0)
 
   // Same bytes again: warned, linked, nothing new processed.
   await page.getByLabel('Choose invoice files').setInputFiles(sample('digital.pdf'))
   await expect(page.getByText('Already uploaded')).toBeVisible()
-  await expect(docs.getByRole('link', { name: 'digital.pdf' })).toHaveCount(1) // still only one document
+  await expect(list.getByRole('listitem').filter({ hasText: 'digital.pdf' })).toHaveCount(1) // still only one invoice
   await page.screenshot({ path: 'e2e/shots/invoices-list.png', fullPage: true })
 
-  // Search + filter
-  await page.getByLabel('Search by filename').fill('scan')
-  await expect(docs.getByRole('link', { name: 'scan.png' })).toBeVisible()
-  await expect(docs.getByRole('link', { name: 'digital.pdf' })).toHaveCount(0)
-  await page.getByLabel('Search by filename').fill('')
+  // Search
+  await page.getByLabel(/Search invoices/).fill('scan.png')
+  await expect(list.getByRole('listitem').filter({ hasText: 'scan.png' })).toHaveCount(1)
+  await expect(list.getByRole('listitem').filter({ hasText: 'digital.pdf' })).toHaveCount(0)
+  await page.getByLabel(/Search invoices/).fill('')
 
-  // Detail: digital PDF uses the text layer
-  await docs.getByRole('link', { name: 'digital.pdf' }).click()
-  await expect(page.getByRole('heading', { name: 'digital.pdf', level: 1 })).toBeVisible()
-  await expect(page.getByText('Digital PDF text').first()).toBeVisible()
-  await expect(page.getByText('100%').first()).toBeVisible()
+  // The digital PDF opens in the review screen, with its extracted invoice number
+  await list.getByRole('listitem').filter({ hasText: 'digital.pdf' }).getByRole('link').first().click()
   await expect(page.getByRole('img', { name: 'Invoice page 1' })).toBeVisible()
-  await expect(page.getByLabel('Extracted text, page 1')).toContainText('INV-2026-0042')
-  await page.getByRole('button', { name: 'Word boxes' }).click()
-  await expect(page.getByRole('button', { name: 'Word boxes' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('span[title*="TAX"]').first()).toBeVisible()
-  await page.getByRole('button', { name: 'Zoom in' }).click()
-  await expect(page.getByText('150%')).toBeVisible()
-  await page.getByRole('button', { name: 'Next page' }).click()
-  await expect(page.getByLabel('Extracted text, page 2')).toContainText('page 2')
-  await expect(page.getByRole('img', { name: 'Invoice page 2' })).toBeVisible()
-  await page.screenshot({ path: 'e2e/shots/detail-boxes.png' })
+  await expect(page.locator('#f-invoice_number')).toHaveValue('INV-2026-0042')
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download original' }).click()
   expect((await download).suggestedFilename()).toBe('digital.pdf')
 
-  // Detail: the scan went through Tesseract
+  // The scan went through Tesseract and still produces a review screen
   await page.goto('/invoices')
-  await page.getByRole('region', { name: 'Documents' }).getByRole('link', { name: 'scan.png' }).click()
-  await expect(page.getByText('Tesseract OCR').first()).toBeVisible()
-  await expect(page.getByLabel('Extracted text, page 1')).toContainText(/invoice/i)
+  await page.getByRole('region', { name: 'Invoices' }).getByRole('listitem').filter({ hasText: 'scan.png' }).getByRole('link').first().click()
+  await expect(page.getByRole('img', { name: 'Invoice page 1' })).toBeVisible()
 })

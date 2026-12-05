@@ -17,6 +17,7 @@ os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-123456"
 os.environ["CLIENT_URL"] = "http://localhost:5173/,https://app.example.com"
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["ENVIRONMENT"] = "development"
+os.environ["GROQ_API_KEY"] = ""  # tests never reach the real API; they inject a mock
 os.environ["WORKER_ENABLED"] = "false"  # tests drive the worker explicitly
 os.environ["STORAGE_BACKEND"] = "local"
 os.environ["STORAGE_LOCAL_DIR"] = tempfile.mkdtemp(prefix="invoiceiq-test-")

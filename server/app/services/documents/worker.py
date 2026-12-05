@@ -22,7 +22,7 @@ from sqlalchemy.orm import lazyload
 from app.core.config import Settings, get_settings
 from app.core.security import utcnow
 from app.db.session import _sessionmaker
-from app.models import Document, DocumentPage, DocumentStatus, OcrEngine
+from app.models import Document, DocumentPage, DocumentStatus, Invoice, InvoiceStatus, OcrEngine
 from app.schemas.document import DocumentOut
 from app.services.documents.events import hub
 from app.services.documents.files import Kind
@@ -34,6 +34,7 @@ from app.services.documents.ocr import (
     make_thumbnail,
 )
 from app.services.documents.storage import Storage, StorageError, get_storage, new_key
+from app.services.invoices.extract import run_extraction
 
 log = logging.getLogger("app.worker")
 
@@ -65,7 +66,7 @@ class Worker:
     async def start(self) -> None:
         await self.recover_stale()
         loops = [self._loop() for _ in range(self.settings.ocr_concurrency)]
-        self._tasks = [asyncio.create_task(c) for c in (*loops, self._reaper())]
+        self._tasks = [asyncio.create_task(c) for c in (*loops, self._reaper(), self._backfill())]
         log.info("worker started", extra={"concurrency": self.settings.ocr_concurrency})
 
     async def stop(self) -> None:
@@ -92,6 +93,28 @@ class Worker:
             except Exception:
                 log.exception("worker loop error")
                 await asyncio.sleep(2)
+
+    async def _backfill(self) -> None:
+        """Documents read before field extraction existed get their invoice, a few at a time."""
+        async with self.maker() as s:
+            ids = (
+                (
+                    await s.execute(
+                        select(Document.id)
+                        .outerjoin(Invoice, Invoice.id == Document.id)
+                        .where(
+                            Document.status == DocumentStatus.OCR_DONE,
+                            Document.deleted_at.is_(None),
+                            Invoice.id.is_(None),
+                        )
+                        .limit(50)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        for doc_id in ids:
+            await run_extraction(doc_id, settings=self.settings, maker=self.maker)
 
     async def _reaper(self) -> None:
         while True:
@@ -159,6 +182,16 @@ class Worker:
                 .returning(Document.id)
             )
             n = len(gave_up.all()) + len(requeued.all())
+            # An extraction whose process died: let the user re-run it rather than spin forever.
+            await s.execute(
+                update(Invoice)
+                .where(Invoice.status == InvoiceStatus.EXTRACTING, Invoice.updated_at < cutoff)
+                .values(
+                    status=InvoiceStatus.FAILED,
+                    stage=None,
+                    error_message="Extraction was interrupted. You can try again.",
+                )
+            )
             await s.commit()
         if n:
             log.warning("recovered stale jobs", extra={"count": n})
@@ -331,6 +364,8 @@ class Worker:
             thumbnail_key=thumb_key,
             completed_at=utcnow(),
         )
+        # Next queue step. Never raises: if it fails the document is still read and viewable.
+        await run_extraction(doc_id, settings=self.settings, maker=self.maker)
         leftovers = [*old, *([old_thumb] if old_thumb else [])]  # previews of a failed attempt
         for stale_key in leftovers:
             with contextlib.suppress(StorageError):

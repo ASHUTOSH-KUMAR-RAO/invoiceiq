@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { PageSkeleton, ProtectedRoute, PublicRoute } from '@/components/auth/guards'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -21,6 +21,39 @@ const Login = lazy(() => import('@/pages/auth/Login'))
 const Register = lazy(() => import('@/pages/auth/Register'))
 const AcceptInvite = lazy(() => import('@/pages/auth/AcceptInvite'))
 
+const router = createBrowserRouter([
+  {
+    element: <AuthLayout />,
+    children: [
+      {
+        element: <PublicRoute />,
+        children: [
+          { path: '/login', element: <Login /> },
+          { path: '/register', element: <Register /> },
+        ],
+      },
+      { path: '/accept-invite', element: <AcceptInvite /> },
+    ],
+  },
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Home /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          { path: '/dashboard', element: <Dashboard /> },
+          { path: '/invoices', element: <Invoices /> },
+          { path: '/invoices/:id', element: <InvoiceDetail /> },
+          { path: '/team', element: <Team /> },
+        ],
+      },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+])
+
+// A data router (not <BrowserRouter>) so the review screen can block navigation with unsaved edits.
 export default function App() {
   return (
     <ErrorBoundary>
@@ -28,32 +61,12 @@ export default function App() {
         <QueryProvider>
           <AuthProvider>
             <LiveProvider>
-            <TooltipProvider>
-              <BrowserRouter>
+              <TooltipProvider>
                 <Suspense fallback={<PageSkeleton />}>
-                  <Routes>
-                    <Route element={<AuthLayout />}>
-                      <Route element={<PublicRoute />}>
-                        <Route path="/login" element={<Login />} />
-                        <Route path="/register" element={<Register />} />
-                      </Route>
-                      <Route path="/accept-invite" element={<AcceptInvite />} />
-                    </Route>
-                    <Route element={<Layout />}>
-                      <Route index element={<Home />} />
-                      <Route element={<ProtectedRoute />}>
-                        <Route path="/dashboard" element={<Dashboard />} />
-                        <Route path="/invoices" element={<Invoices />} />
-                        <Route path="/invoices/:id" element={<InvoiceDetail />} />
-                        <Route path="/team" element={<Team />} />
-                      </Route>
-                      <Route path="*" element={<NotFound />} />
-                    </Route>
-                  </Routes>
+                  <RouterProvider router={router} />
                 </Suspense>
-              </BrowserRouter>
-              <Toaster />
-            </TooltipProvider>
+                <Toaster />
+              </TooltipProvider>
             </LiveProvider>
           </AuthProvider>
         </QueryProvider>

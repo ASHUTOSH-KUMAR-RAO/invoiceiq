@@ -31,10 +31,18 @@ function applyDoc(qc: QueryClient, doc: Doc) {
   if (doc.status === 'OCR_DONE') void qc.invalidateQueries({ queryKey: ['document', doc.id] })
 }
 
+/** An invoice changed (extracting, validated, edited elsewhere): refresh whatever shows it. */
+function applyInvoice(qc: QueryClient, inv: { id: string }) {
+  void qc.invalidateQueries({ queryKey: ['invoice', inv.id] })
+  void qc.invalidateQueries({ queryKey: ['invoices'] })
+  void qc.invalidateQueries({ queryKey: ['invoice-summary'] })
+}
+
 function handle(qc: QueryClient, event: string, data: string) {
   try {
     const doc = JSON.parse(data) as Doc
     if (event === 'document') applyDoc(qc, doc)
+    if (event === 'invoice') applyInvoice(qc, doc)
     if (event === 'deleted') void qc.invalidateQueries({ queryKey: ['documents'] })
   } catch {
     /* ignore malformed frames */

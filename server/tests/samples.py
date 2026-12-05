@@ -93,6 +93,27 @@ def jpeg_with_exif() -> bytes:
     return out.getvalue()
 
 
+def invoice_files() -> dict[str, bytes]:
+    """Phase 4 browser-test invoices: one clean, one with a wrong total, one duplicate number."""
+    from tests.invoice_samples import Sample, all_samples
+
+    clean, inter = all_samples()[0], all_samples()[1]
+    bad = Sample(
+        "bad",
+        clean.expected,
+        [ln.replace("Grand Total Rs. 2,419.00", "Grand Total Rs. 2,500.00") for ln in clean.lines],
+        clean.items,
+    )
+    bad.lines[3] = "Invoice No: INV-2026-0099"
+    dup = Sample("dup", clean.expected, [*clean.lines, "Duplicate copy"], clean.items)
+    return {
+        "inv-clean.pdf": clean.pdf(),
+        "inv-inter.pdf": inter.pdf(),
+        "inv-bad.pdf": bad.pdf(),
+        "inv-dup.pdf": dup.pdf(),
+    }
+
+
 if __name__ == "__main__":  # writes the files the browser e2e suite uploads
     import pathlib
     import sys
@@ -108,6 +129,7 @@ if __name__ == "__main__":  # writes the files the browser e2e suite uploads
         "locked.pdf": digital_pdf(password="secret"),
         "photo.jpg": jpeg_with_exif(),
         "notes.txt": b"not an invoice",
+        **invoice_files(),
     }
     for name, data in files.items():
         (out / name).write_bytes(data)
