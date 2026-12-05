@@ -7,12 +7,15 @@ import { Layout } from '@/components/layout/Layout'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/providers/auth'
+import { LiveProvider } from '@/providers/live'
 import { QueryProvider } from '@/providers/query'
 import { ThemeProvider } from '@/providers/theme'
 
 const Home = lazy(() => import('@/pages/Home'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
+const Invoices = lazy(() => import('@/pages/Invoices'))
+const InvoiceDetail = lazy(() => import('@/pages/InvoiceDetail'))
 const Team = lazy(() => import('@/pages/Team'))
 const Login = lazy(() => import('@/pages/auth/Login'))
 const Register = lazy(() => import('@/pages/auth/Register'))
@@ -24,6 +27,7 @@ export default function App() {
       <ThemeProvider>
         <QueryProvider>
           <AuthProvider>
+            <LiveProvider>
             <TooltipProvider>
               <BrowserRouter>
                 <Suspense fallback={<PageSkeleton />}>
@@ -39,6 +43,8 @@ export default function App() {
                       <Route index element={<Home />} />
                       <Route element={<ProtectedRoute />}>
                         <Route path="/dashboard" element={<Dashboard />} />
+                        <Route path="/invoices" element={<Invoices />} />
+                        <Route path="/invoices/:id" element={<InvoiceDetail />} />
                         <Route path="/team" element={<Team />} />
                       </Route>
                       <Route path="*" element={<NotFound />} />
@@ -48,6 +54,7 @@ export default function App() {
               </BrowserRouter>
               <Toaster />
             </TooltipProvider>
+            </LiveProvider>
           </AuthProvider>
         </QueryProvider>
       </ThemeProvider>

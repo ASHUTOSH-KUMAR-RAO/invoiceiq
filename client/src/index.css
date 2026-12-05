@@ -240,3 +240,25 @@
     border-radius: var(--radius-lg);
   }
 }
+
+/* Moving highlight on active progress bars. Motion is intentional here, so it ignores prefers-reduced-motion. */
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.progress-shimmer {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary-foreground) 45%, transparent), transparent);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes drop-pulse {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+}
+.drop-active {
+  animation: drop-pulse 1.1s ease-in-out infinite;
+}

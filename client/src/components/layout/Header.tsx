@@ -1,4 +1,4 @@
-import { LayoutDashboard, LogOut, Menu, Users } from 'lucide-react'
+import { FileText, LayoutDashboard, LogOut, Menu, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '@/components/ui/avatar'
@@ -36,6 +36,11 @@ export function Header() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
         <Logo />
         <div className="hidden items-center gap-1 md:flex">
+          {signedIn && (
+            <Button variant="ghost" asChild>
+              <Link to="/invoices"><FileText /> Invoices</Link>
+            </Button>
+          )}
           <ThemeToggle />
           {signedIn ? (
             <UserMenu />
@@ -79,6 +84,11 @@ export function Header() {
                   <SheetClose asChild>
                     <Button asChild size="lg" variant="outline" className="justify-start">
                       <Link to="/dashboard"><LayoutDashboard /> Dashboard</Link>
+                    </Button>
+                  </SheetClose>
+                  <SheetClose asChild>
+                    <Button asChild size="lg" variant="outline" className="justify-start">
+                      <Link to="/invoices"><FileText /> Invoices</Link>
                     </Button>
                   </SheetClose>
                   <SheetClose asChild>

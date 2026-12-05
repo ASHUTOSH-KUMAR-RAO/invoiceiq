@@ -1,14 +1,15 @@
 # InvoiceIQ
 
-AI invoice processing for accounts payable: upload invoice PDFs or photos, extract and validate the data, run approvals. **Phase 2: authentication, workspaces and roles** (on top of the Phase 1 setup and "Ledger" design system).
+AI invoice processing for accounts payable: upload invoice PDFs or photos, extract and validate the data, run approvals. **Phase 3: upload + OCR pipeline** (on top of Phase 2 auth/workspaces/roles and the Phase 1 "Ledger" design system). See [docs/phase3.md](docs/phase3.md).
 
-| Sign in | Team (dark) |
+| Invoices | Word boxes on a page |
 |---|---|
-| ![login](docs/screenshots/auth-login-desktop-light.webp) | ![team](docs/screenshots/team-desktop-dark.webp) |
+| ![invoices](docs/screenshots/phase3-invoices-1280-light.webp) | ![detail](docs/screenshots/phase3-detail-word-boxes-1280-light.webp) |
 
 ## Stack
 - **server/** Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic, Pydantic v2, uv, pytest, ruff, mypy
 - **client/** React + Vite + TypeScript, Tailwind v4, shadcn-style components (Radix), TanStack Query, Framer Motion, GSAP
+- **OCR** pdfplumber (digital PDFs), pypdfium2 + Pillow + Tesseract `eng`/`hin` (scans, photos); jobs queued in PostgreSQL
 - **DB** PostgreSQL 16 (Docker locally, Supabase later)
 
 ## Run locally (Windows, PowerShell)
@@ -39,6 +40,7 @@ npm run client:test; npm --prefix client run lint; npm run client:build
 | | `JWT_SECRET` | HS256 signing key, 32+ chars. Required. `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | | `ENVIRONMENT` | `production` makes the refresh cookie `Secure` and hides API docs. |
 | | `TRUST_PROXY` | `true` behind Railway/any proxy so client IPs are read from `X-Forwarded-For`. |
+| | Phase 3 | Storage, upload limits and OCR settings: see [docs/phase3.md](docs/phase3.md). |
 | client/.env | `VITE_API_URL` | API base path, `/api`. |
 | | `VITE_PROXY_TARGET` | Dev proxy target (default `http://localhost:8000`). |
 

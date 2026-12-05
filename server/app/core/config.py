@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -28,6 +28,31 @@ class Settings(BaseSettings):
     refresh_token_days: int = 7
     invitation_days: int = 7
 
+    # Storage: "local" for development, "supabase" in production (private bucket).
+    storage_backend: Literal["local", "supabase"] = "local"
+    storage_local_dir: str = "storage"
+    supabase_url: str | None = None
+    supabase_service_key: str | None = None
+    supabase_bucket: str = "invoices"
+
+    # Uploads
+    max_upload_mb: int = 10
+    max_pdf_pages: int = 20
+    max_files_per_request: int = 10
+    max_image_pixels: int = 40_000_000
+    upload_rate_limit: str = "30/minute"
+
+    # OCR pipeline / job queue
+    worker_enabled: bool = True
+    ocr_concurrency: int = Field(default=2, ge=1, le=16)
+    ocr_page_timeout: int = 60
+    ocr_max_attempts: int = 3
+    ocr_languages: str = "eng+hin"
+    ocr_dpi: int = 200
+    worker_poll_seconds: float = 1.0
+    stale_job_seconds: int = 180
+    events_max_seconds: int = 600
+
     @field_validator("database_url", "direct_url")
     @classmethod
     def _normalize_db(cls, v: str | None) -> str | None:
@@ -39,6 +64,10 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return [o.strip().rstrip("/") for o in v.split(",") if o.strip()]
         return v
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
 
     @property
     def cookie_secure(self) -> bool:

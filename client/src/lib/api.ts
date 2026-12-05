@@ -37,6 +37,7 @@ const config = {
   headers: { Accept: 'application/json' },
 }
 
+export const API_BASE = config.baseURL
 export const api = axios.create(config)
 /** No interceptors: used for the refresh call itself so it can't recurse. */
 const plain = axios.create(config)

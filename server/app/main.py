@@ -12,13 +12,17 @@ from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.limiter import limiter
 from app.core.logging import configure_logging
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import RequestContextMiddleware, UploadSizeLimitMiddleware
 from app.db.session import dispose_engine
+from app.services.documents.worker import start_worker, stop_worker
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if get_settings().worker_enabled:
+        await start_worker()
     yield
+    await stop_worker()
     await dispose_engine()  # graceful shutdown: close the DB pool
 
 
@@ -47,6 +51,11 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["X-Request-ID"],
+    )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
+        path="/api/documents",
+        max_bytes=settings.max_upload_bytes * settings.max_files_per_request + 1024 * 1024,
     )
     if settings.trust_proxy:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")

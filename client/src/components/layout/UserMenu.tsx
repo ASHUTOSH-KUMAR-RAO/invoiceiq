@@ -1,4 +1,4 @@
-import { LayoutDashboard, LogOut, Users } from 'lucide-react'
+import { FileText, LayoutDashboard, LogOut, Users } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
@@ -36,6 +36,9 @@ export function UserMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link to="/dashboard"><LayoutDashboard /> Dashboard</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/invoices"><FileText /> Invoices</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to="/team"><Users /> Team</Link>

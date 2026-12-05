@@ -4,9 +4,11 @@ import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.logging import request_id_var
+from app.schemas.response import envelope
 
 log = logging.getLogger("app.request")
 
@@ -44,3 +46,31 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             },
         )
         return response
+
+
+class UploadSizeLimitMiddleware:
+    """Rejects oversized upload bodies by Content-Length before anything is parsed or spooled to
+    disk (and before authentication), so a huge POST can't fill the server's temp storage."""
+
+    def __init__(self, app: ASGIApp, path: str, max_bytes: int) -> None:
+        self.app, self.path, self.max_bytes = app, path, max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["method"] == "POST" and scope["path"] == self.path:
+            raw = dict(scope["headers"]).get(b"content-length")
+            if raw is None or not raw.isdigit():
+                return await self._reject(scope, receive, send, 411, "length_required")
+            if int(raw) > self.max_bytes:
+                return await self._reject(scope, receive, send, 413, "file_too_large")
+        await self.app(scope, receive, send)
+
+    async def _reject(
+        self, scope: Scope, receive: Receive, send: Send, status: int, code: str
+    ) -> None:
+        message = (
+            "That upload is too large." if status == 413 else "The upload must declare its size."
+        )
+        body = envelope(False, message, error={"code": code, "details": None})
+        await JSONResponse(body, status_code=status, headers={"Connection": "close"})(
+            scope, receive, send
+        )

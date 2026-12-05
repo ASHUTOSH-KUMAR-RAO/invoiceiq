@@ -1,4 +1,6 @@
 import os
+import shutil
+import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
@@ -15,6 +17,9 @@ os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-123456"
 os.environ["CLIENT_URL"] = "http://localhost:5173/,https://app.example.com"
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["ENVIRONMENT"] = "development"
+os.environ["WORKER_ENABLED"] = "false"  # tests drive the worker explicitly
+os.environ["STORAGE_BACKEND"] = "local"
+os.environ["STORAGE_LOCAL_DIR"] = tempfile.mkdtemp(prefix="invoiceiq-test-")
 
 from app.core.limiter import limiter  # noqa: E402
 from app.db.base import Base  # noqa: E402
@@ -47,6 +52,13 @@ async def _clean() -> None:
     async with get_engine().begin() as conn:
         await conn.execute(text(f"TRUNCATE {tables} CASCADE"))
     limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def _clean_storage() -> None:
+    root = os.environ["STORAGE_LOCAL_DIR"]
+    for entry in os.listdir(root):
+        shutil.rmtree(os.path.join(root, entry), ignore_errors=True)
 
 
 @pytest.fixture
