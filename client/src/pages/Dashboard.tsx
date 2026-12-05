@@ -1,5 +1,5 @@
 import { MotionConfig } from 'framer-motion'
-import { ArrowRight, CheckCircle2, ScanSearch, UploadCloud } from 'lucide-react'
+import { ArrowRight, BadgeCheck, Banknote, CheckCircle2, Clock, PauseCircle, ScanSearch, UploadCloud, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DeleteDialog, DocRow, ListSkeleton, useCanDelete } from '@/components/documents/DocumentList'
@@ -46,10 +46,15 @@ export default function Dashboard() {
           </Button>
         </div>
 
-        <ul aria-label="Invoices by status" className="mt-10 grid gap-4 sm:grid-cols-2">
+        <ul aria-label="Invoices by status" className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {([
             { key: 'NEEDS_REVIEW', label: 'Needs review', hint: 'Fields to check before approval', icon: ScanSearch, token: 'pending' },
             { key: 'READY_FOR_APPROVAL', label: 'Ready for approval', hint: 'Checked and clean', icon: CheckCircle2, token: 'approved' },
+            { key: 'PENDING_APPROVAL', label: 'Pending approval', hint: 'Waiting for an approver', icon: Clock, token: 'review' },
+            { key: 'APPROVED', label: 'Approved', hint: 'Ready to be paid', icon: BadgeCheck, token: 'approved' },
+            { key: 'ON_HOLD', label: 'On hold', hint: 'Paused until released', icon: PauseCircle, token: 'duplicate' },
+            { key: 'REJECTED', label: 'Rejected', hint: 'Needs fixing', icon: XCircle, token: 'rejected' },
+            { key: 'PAID', label: 'Paid', hint: 'Done', icon: Banknote, token: 'paid' },
           ] as const).map(({ key, label, hint, icon: Icon, token }) => (
             <li key={key}>
             <Link to={`/invoices?status=${key}`} className="sheet group flex items-center gap-4 p-5 transition-shadow hover:shadow-md">

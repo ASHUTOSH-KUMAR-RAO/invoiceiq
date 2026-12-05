@@ -1,8 +1,10 @@
 import asyncio
+import base64
+import binascii
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,12 +22,21 @@ from app.models import (
     InvoiceLineItem,
     InvoiceStatus,
     Severity,
+    User,
     ValidationIssue,
     Vendor,
 )
-from app.schemas.invoice import InvoiceDetailOut, InvoiceOut, InvoicePatch, PageInfo
+from app.schemas.invoice import (
+    _NO_DUE,
+    InvoiceDetailOut,
+    InvoiceOut,
+    InvoicePatch,
+    PageInfo,
+)
+from app.services import audit, tx
 from app.services.documents.service import _decode_cursor, _encode_cursor
-from app.services.invoices.extract import publish, run_extraction
+from app.services.invoices import flow
+from app.services.invoices.extract import announce, publish, run_extraction
 from app.services.invoices.parse import money
 from app.services.invoices.review import (
     D3,
@@ -36,6 +47,7 @@ from app.services.invoices.review import (
     line_items_text,
     revalidate,
     status_from_issues,
+    today_ist,
 )
 
 PAGE_SIZE_MAX = 50
@@ -139,6 +151,8 @@ async def list_invoices(
     min_amount: Decimal | None,
     max_amount: Decimal | None,
     q: str | None,
+    due: Literal["overdue", "soon"] | None = None,
+    sort: Literal["created", "due"] = "created",
 ) -> tuple[list[Invoice], str | None]:
     limit = max(1, min(limit, PAGE_SIZE_MAX))
     stmt = (
@@ -169,6 +183,18 @@ async def list_invoices(
                 Document.original_filename.ilike(like, escape="\\"),
             )
         )
+    if due:
+        today = today_ist()
+        stmt = stmt.where(Invoice.status.not_in(_NO_DUE), Invoice.due_date.is_not(None))
+        stmt = stmt.where(
+            Invoice.due_date < today
+            if due == "overdue"
+            else Invoice.due_date.between(
+                today, today + timedelta(days=get_settings().due_soon_days)
+            )
+        )
+    if sort == "due":
+        return await _page_by_due(session, stmt, limit, cursor)
     if cursor:
         ts, ident = _decode_cursor(cursor)
         stmt = stmt.where(
@@ -186,6 +212,46 @@ async def list_invoices(
     more = len(rows) > limit
     rows = rows[:limit]
     return rows, _encode_cursor(rows[-1].created_at, rows[-1].id) if more and rows else None
+
+
+async def _page_by_due(
+    session: AsyncSession, stmt: Any, limit: int, cursor: str | None
+) -> tuple[list[Invoice], str | None]:
+    """Soonest due first, invoices without a due date last; ties broken by id."""
+    if cursor:
+        try:
+            raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+            when, _, ident_s = raw.partition("|")
+            ident = uuid.UUID(ident_s)
+            last = None if when == "~" else date.fromisoformat(when)
+        except (ValueError, binascii.Error, UnicodeDecodeError):
+            raise AppError("Invalid cursor.", status_code=400, code="bad_cursor") from None
+        if last is None:
+            stmt = stmt.where(Invoice.due_date.is_(None), Invoice.id > ident)
+        else:
+            stmt = stmt.where(
+                or_(
+                    Invoice.due_date > last,
+                    Invoice.due_date.is_(None),
+                    and_(Invoice.due_date == last, Invoice.id > ident),
+                )
+            )
+    rows = list(
+        (
+            await session.execute(
+                stmt.order_by(Invoice.due_date.asc().nulls_last(), Invoice.id).limit(limit + 1)
+            )
+        )
+        .scalars()
+        .unique()
+    )
+    more = len(rows) > limit
+    rows = rows[:limit]
+    if not (more and rows):
+        return rows, None
+    tail = rows[-1]
+    token = f"{tail.due_date.isoformat() if tail.due_date else '~'}|{tail.id}"
+    return rows, base64.urlsafe_b64encode(token.encode()).decode()
 
 
 async def counts(session: AsyncSession, org_id: uuid.UUID) -> dict[str, int]:
@@ -207,17 +273,12 @@ async def vendors(session: AsyncSession, org_id: uuid.UUID) -> list[dict[str, st
     rows = (
         await session.execute(
             select(Vendor)
-            .where(Vendor.organization_id == org_id)
+            .where(Vendor.organization_id == org_id, Vendor.merged_into_id.is_(None))
             .order_by(func.lower(Vendor.name))
             .limit(500)
         )
     ).scalars()
     return [{"id": str(v.id), "name": v.name, "gstin": v.gstin} for v in rows]
-
-
-def _busy(inv: Invoice) -> None:
-    if inv.status == InvoiceStatus.EXTRACTING:
-        raise AppError("Fields are still being extracted.", status_code=409, code="extracting")
 
 
 def _new_value(name: str, v: Any) -> Any:
@@ -231,13 +292,17 @@ def _new_value(name: str, v: Any) -> Any:
 async def patch(
     session: AsyncSession, ctx: AuthContext, inv: Invoice, body: InvoicePatch
 ) -> Invoice:
-    _busy(inv)
+    flow.require_editable(inv)
+    was_rejected = inv.status == InvoiceStatus.REJECTED
     sent = body.model_fields_set
     snap = inv.ai_snapshot or {}
     meta = dict(inv.field_meta)
     corrections: list[FieldCorrection] = []
+    changes_before: dict[str, Any] = {}
+    changes_after: dict[str, Any] = {}
 
-    def record(name: str, ai: str | None, new: str | None) -> None:
+    def record(name: str, ai: str | None, new: str | None, old: str | None) -> None:
+        changes_before[name], changes_after[name] = old, new
         corrections.append(
             FieldCorrection(
                 invoice_id=inv.id,
@@ -257,7 +322,7 @@ async def patch(
         prev = meta.get(name, {})
         meta[name] = {"page": None, "bbox": None, **prev, "confidence": 1.0, "source": "USER"}
         if as_text(value) != before:
-            record(name, snap.get(name), as_text(value))
+            record(name, snap.get(name), as_text(value), before)
 
     if body.line_items is not None and "line_items" in sent:
         before = line_items_text(inv.line_items)
@@ -276,7 +341,7 @@ async def patch(
         ]
         after = line_items_text(inv.line_items)
         if after != before:
-            record("line_items", snap.get("line_items"), after)
+            record("line_items", snap.get("line_items"), after, before)
 
     inv.field_meta = meta
     if {"vendor_name", "vendor_gstin"} & sent:
@@ -287,13 +352,31 @@ async def patch(
         session.add_all(corrections)
         inv.reviewed_by = inv.reviewed_at = None  # an edited invoice needs a fresh review
     await revalidate(session, inv, get_settings().low_confidence)
-    await session.commit()
-    await session.refresh(inv)
-    publish(inv)
+    if was_rejected:  # fixes after a rejection go back through review
+        inv.reviewed_by = inv.reviewed_at = None
+        flow.log_event(
+            session, inv, ctx.user, "reopen", InvoiceStatus.NEEDS_REVIEW, "Edited after rejection."
+        )
+    if changes_after:
+        audit.record(
+            session,
+            org_id=inv.organization_id,
+            actor=ctx.user,
+            action="invoice.edited",
+            entity_type="invoice",
+            entity_id=inv.id,
+            label=flow.label(inv),
+            before=changes_before,
+            after=changes_after,
+        )
+    await tx.commit(session)
+    await announce(session, inv)
     return inv
 
 
-async def re_extract(session: AsyncSession, org_id: uuid.UUID, doc_id: uuid.UUID) -> Invoice:
+async def re_extract(
+    session: AsyncSession, org_id: uuid.UUID, doc_id: uuid.UUID, actor: User | None = None
+) -> Invoice:
     doc = (
         await session.execute(
             select(Document).where(
@@ -313,9 +396,21 @@ async def re_extract(session: AsyncSession, org_id: uuid.UUID, doc_id: uuid.UUID
     if inv is None:
         inv = Invoice(id=doc_id, organization_id=org_id)
         session.add(inv)
-    elif inv.status == InvoiceStatus.EXTRACTING:
-        raise AppError("Fields are already being extracted.", status_code=409, code="extracting")
+    else:
+        flow.require_editable(inv)
+    before = inv.status.value if inv.status else None
     inv.status, inv.stage, inv.error_message = InvoiceStatus.EXTRACTING, "Extracting fields", None
+    audit.record(
+        session,
+        org_id=org_id,
+        actor=actor,
+        action="invoice.re_extracted",
+        entity_type="invoice",
+        entity_id=doc_id,
+        label=doc.original_filename,
+        before={"status": before},
+        after={"status": InvoiceStatus.EXTRACTING.value},
+    )
     await session.commit()
     await session.refresh(inv)
     publish(inv)
@@ -324,9 +419,13 @@ async def re_extract(session: AsyncSession, org_id: uuid.UUID, doc_id: uuid.UUID
 
 
 async def mark_reviewed(session: AsyncSession, ctx: AuthContext, inv: Invoice) -> Invoice:
-    _busy(inv)
     if inv.status == InvoiceStatus.FAILED:
         raise AppError("Extract the fields first.", status_code=409, code="not_extracted")
+    if inv.status not in (InvoiceStatus.NEEDS_REVIEW, InvoiceStatus.READY_FOR_APPROVAL):
+        flow.require_editable(inv)
+        raise AppError(
+            f"This invoice is {flow.LABEL[inv.status]}.", status_code=409, code="invalid_transition"
+        )
     if any(i.severity == Severity.ERROR and not i.resolved for i in inv.issues):
         raise AppError(
             "Fix the errors before marking this invoice as reviewed.",
@@ -340,17 +439,17 @@ async def mark_reviewed(session: AsyncSession, ctx: AuthContext, inv: Invoice) -
                 "Confirmed during review.",
                 ctx.user.id,
             )
-    inv.status = InvoiceStatus.READY_FOR_APPROVAL
     inv.reviewed_by, inv.reviewed_at = ctx.user.id, utcnow()
-    await session.commit()
-    await session.refresh(inv)
-    publish(inv)
+    flow.log_event(session, inv, ctx.user, "review", InvoiceStatus.READY_FOR_APPROVAL)
+    await tx.commit(session)
+    await announce(session, inv)
     return inv
 
 
 async def resolve_issue(
     session: AsyncSession, ctx: AuthContext, inv: Invoice, issue_id: uuid.UUID, note: str
 ) -> Invoice:
+    flow.require_editable(inv)
     issue: ValidationIssue | None = next((i for i in inv.issues if i.id == issue_id), None)
     if issue is None:
         raise AppError("Issue not found.", status_code=404, code="not_found")
@@ -361,8 +460,18 @@ async def resolve_issue(
             code="not_resolvable",
         )
     issue.resolved, issue.resolution_note, issue.resolved_by = True, note, ctx.user.id
-    if inv.status != InvoiceStatus.EXTRACTING and inv.status != InvoiceStatus.FAILED:
+    if inv.status in (InvoiceStatus.NEEDS_REVIEW, InvoiceStatus.READY_FOR_APPROVAL):
         inv.status = status_from_issues(inv)
+    audit.record(
+        session,
+        org_id=inv.organization_id,
+        actor=ctx.user,
+        action="invoice.warning_resolved",
+        entity_type="invoice",
+        entity_id=inv.id,
+        label=flow.label(inv),
+        after={"issue": issue.message, "note": note},
+    )
     await session.commit()
     await session.refresh(inv)
     publish(inv)

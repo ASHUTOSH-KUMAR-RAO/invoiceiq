@@ -49,7 +49,7 @@ async def update_org(
     ctx: AuthContext = Depends(admin_only),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    await service.rename_org(session, ctx.org, body.name)
+    await service.rename_org(session, ctx.org, body.name, ctx.user)
     return await _detail(session, ctx)
 
 
@@ -68,7 +68,7 @@ async def update_member(
     ctx: AuthContext = Depends(admin_only),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    await service.change_role(session, ctx.org.id, uuid_or_404(user_id), body.role)
+    await service.change_role(session, ctx.org.id, uuid_or_404(user_id), body.role, ctx.user)
     return envelope(True, "Role updated.")
 
 
@@ -78,7 +78,7 @@ async def delete_member(
     ctx: AuthContext = Depends(admin_only),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    await service.remove_member(session, ctx.org.id, uuid_or_404(user_id))
+    await service.remove_member(session, ctx.org.id, uuid_or_404(user_id), ctx.user)
     return envelope(True, "Member removed.")
 
 
@@ -90,9 +90,7 @@ async def create_invitation(
     ctx: AuthContext = Depends(admin_only),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    inv, raw = await service.create_invitation(
-        session, ctx.org.id, ctx.user.id, body.email, body.role
-    )
+    inv, raw = await service.create_invitation(session, ctx.org.id, ctx.user, body.email, body.role)
     link = f"{get_settings().client_url[0]}/accept-invite?token={raw}"
     out = InvitationCreatedOut(invitation=InvitationOut.model_validate(inv), invite_link=link)
     return envelope(True, "Invitation created.", out.model_dump(mode="json"))
@@ -114,5 +112,5 @@ async def revoke_invitation(
     ctx: AuthContext = Depends(admin_only),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    await service.revoke_invitation(session, ctx.org.id, uuid_or_404(invitation_id))
+    await service.revoke_invitation(session, ctx.org.id, uuid_or_404(invitation_id), ctx.user)
     return envelope(True, "Invitation revoked.")

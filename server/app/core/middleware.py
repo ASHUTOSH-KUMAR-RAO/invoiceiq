@@ -7,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.core.context import client_meta_var
 from app.core.logging import request_id_var
 from app.schemas.response import envelope
 
@@ -28,11 +29,15 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         rid = request.headers.get("x-request-id") or uuid.uuid4().hex
         token = request_id_var.set(rid[:64])
+        meta = client_meta_var.set(
+            (request.client.host if request.client else None, request.headers.get("user-agent"))
+        )
         start = time.perf_counter()
         try:
             response = await call_next(request)
         finally:
             request_id_var.reset(token)
+            client_meta_var.reset(meta)
         response.headers["X-Request-ID"] = rid[:64]
         for k, v in SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)

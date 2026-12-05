@@ -1,12 +1,17 @@
-import { CheckCircle2, Cpu, Info, Loader2, ScanSearch, Sparkles, XCircle, type LucideIcon } from 'lucide-react'
+import { AlarmClock, BadgeCheck, Banknote, CalendarClock, CheckCircle2, Clock, Cpu, Info, Loader2, PauseCircle, ScanSearch, Sparkles, XCircle, type LucideIcon } from 'lucide-react'
 import { badgeVariants } from '@/components/ui/badge'
-import { fallbackText, STATUS_LABEL, type InvoiceStatus } from '@/lib/invoices'
+import { fallbackText, STATUS_LABEL, type InvoiceStatus, type InvoiceSummary } from '@/lib/invoices'
 import { cn } from '@/lib/utils'
 
 const META: Record<InvoiceStatus, { icon: LucideIcon; token: string; spin?: boolean }> = {
   EXTRACTING: { icon: Loader2, token: 'review', spin: true },
   NEEDS_REVIEW: { icon: ScanSearch, token: 'pending' },
   READY_FOR_APPROVAL: { icon: CheckCircle2, token: 'approved' },
+  PENDING_APPROVAL: { icon: Clock, token: 'review' },
+  APPROVED: { icon: BadgeCheck, token: 'approved' },
+  PAID: { icon: Banknote, token: 'paid' },
+  REJECTED: { icon: XCircle, token: 'rejected' },
+  ON_HOLD: { icon: PauseCircle, token: 'duplicate' },
   FAILED: { icon: XCircle, token: 'rejected' },
 }
 
@@ -39,5 +44,20 @@ export function FallbackHint({ reason, className }: { reason: string | null; cla
       <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>{fallbackText(reason)}</span>
     </p>
+  )
+}
+
+/** Overdue / due-soon flag. Text and icon carry the meaning; colour only backs it up. */
+export function DueChip({ inv, className }: { inv: Pick<InvoiceSummary, 'overdue' | 'due_soon' | 'days_to_due'>; className?: string }) {
+  if (!inv.overdue && !inv.due_soon) return null
+  const days = inv.days_to_due ?? 0
+  const text = inv.overdue ? `Overdue by ${-days} ${days === -1 ? 'day' : 'days'}` : days === 0 ? 'Due today' : `Due in ${days} ${days === 1 ? 'day' : 'days'}`
+  const token = inv.overdue ? 'rejected' : 'pending'
+  const Icon = inv.overdue ? AlarmClock : CalendarClock
+  return (
+    <span className={cn(badgeVariants(), 'border-transparent', className)} style={{ background: `var(--st-${token}-bg)`, color: `var(--st-${token}-fg)` }}>
+      <Icon aria-hidden="true" />
+      {text}
+    </span>
   )
 }

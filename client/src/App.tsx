@@ -16,6 +16,12 @@ const NotFound = lazy(() => import('@/pages/NotFound'))
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const Invoices = lazy(() => import('@/pages/Invoices'))
 const InvoiceDetail = lazy(() => import('@/pages/InvoiceDetail'))
+const Approvals = lazy(() => import('@/pages/Approvals'))
+const Vendors = lazy(() => import('@/pages/Vendors'))
+const VendorDetail = lazy(() => import('@/pages/VendorDetail'))
+const Notifications = lazy(() => import('@/pages/Notifications'))
+const Settings = lazy(() => import('@/pages/Settings'))
+const Audit = lazy(() => import('@/pages/Audit'))
 const Team = lazy(() => import('@/pages/Team'))
 const Login = lazy(() => import('@/pages/auth/Login'))
 const Register = lazy(() => import('@/pages/auth/Register'))
@@ -46,6 +52,12 @@ const router = createBrowserRouter([
           { path: '/invoices', element: <Invoices /> },
           { path: '/invoices/:id', element: <InvoiceDetail /> },
           { path: '/team', element: <Team /> },
+          { path: '/approvals', element: <Approvals /> },
+          { path: '/vendors', element: <Vendors /> },
+          { path: '/vendors/:id', element: <VendorDetail /> },
+          { path: '/notifications', element: <Notifications /> },
+          { path: '/settings', element: <Settings /> },
+          { path: '/audit', element: <Audit /> },
         ],
       },
       { path: '*', element: <NotFound /> },

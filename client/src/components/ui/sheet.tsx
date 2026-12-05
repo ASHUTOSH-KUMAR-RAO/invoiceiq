@@ -12,7 +12,7 @@ export const SheetTitle = ({ className, ...p }: ComponentProps<typeof D.Title>) 
 export const SheetDescription = D.Description
 
 /** Rendered through a portal; full-height (100dvh) fixed panel. */
-export function SheetContent({ className, children, ...p }: ComponentProps<typeof D.Content>) {
+export function SheetContent({ className, children, closeLabel = 'Close menu', ...p }: ComponentProps<typeof D.Content> & { closeLabel?: string }) {
   return (
     <D.Portal>
       <D.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
@@ -27,7 +27,7 @@ export function SheetContent({ className, children, ...p }: ComponentProps<typeo
       >
         {children}
         <D.Close
-          aria-label="Close menu"
+          aria-label={closeLabel}
           className="absolute right-3 top-3 grid size-11 place-items-center rounded-md text-foreground hover:bg-muted"
         >
           <X className="size-5" />

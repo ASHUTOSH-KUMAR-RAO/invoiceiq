@@ -33,7 +33,20 @@ class InvoiceStatus(StrEnum):
     EXTRACTING = "EXTRACTING"
     NEEDS_REVIEW = "NEEDS_REVIEW"
     READY_FOR_APPROVAL = "READY_FOR_APPROVAL"
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    PAID = "PAID"
+    REJECTED = "REJECTED"
+    ON_HOLD = "ON_HOLD"
     FAILED = "FAILED"
+
+
+class PaymentMethod(StrEnum):
+    NEFT = "NEFT"
+    RTGS = "RTGS"
+    UPI = "UPI"
+    CHEQUE = "CHEQUE"
+    OTHER = "OTHER"
 
 
 class ExtractionSource(StrEnum):
@@ -57,6 +70,13 @@ class Vendor(Base):
     )
     name: Mapped[str] = mapped_column(String(200))
     gstin: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    payment_terms_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A merged vendor stays as a redirect so a later invoice with its GSTIN lands on the survivor.
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("vendors.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -119,6 +139,21 @@ class Invoice(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Approval workflow: the rule that applied is frozen when the invoice is submitted.
+    submitted_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approval_round: Mapped[int] = mapped_column(Integer, default=0)
+    approvals_required: Mapped[int] = mapped_column(Integer, default=0)
+    admin_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    payment_method: Mapped[PaymentMethod | None] = mapped_column(
+        Enum(PaymentMethod, name="payment_method"), nullable=True
+    )
+    payment_reference: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    paid_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -130,6 +165,9 @@ class Invoice(Base):
     )
     issues: Mapped[list["ValidationIssue"]] = relationship(
         cascade="all, delete-orphan", order_by="ValidationIssue.created_at", lazy="selectin"
+    )
+    approvals: Mapped[list["Approval"]] = relationship(
+        cascade="all, delete-orphan", order_by="Approval.created_at", lazy="selectin"
     )
 
 
@@ -199,4 +237,23 @@ class ExtractionCache(Base):
     )
     cache_key: Mapped[str] = mapped_column(String(200), primary_key=True)
     payload: Mapped[dict[str, Any]] = mapped_column(Json)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Approval(Base):
+    """One approver's yes for one submission round. A resubmission starts a new round."""
+
+    __tablename__ = "approvals"
+    __table_args__ = (UniqueConstraint("invoice_id", "user_id", "round", name="uq_approval_once"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("invoices.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    round: Mapped[int] = mapped_column(Integer)
+    role: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

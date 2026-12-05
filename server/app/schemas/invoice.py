@@ -5,12 +5,20 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.config import get_settings
 from app.models import ExtractionSource, Invoice, InvoiceStatus, Severity
 from app.schemas.document import DocumentOut
+from app.schemas.workflow import WorkflowOut
 from app.services.invoices.gst import normalize
+from app.services.invoices.review import today_ist
 
 LIMIT = Decimal(10) ** 13
 Amount = Annotated[Decimal, Field(gt=-LIMIT, lt=LIMIT, decimal_places=4)]
+
+
+_NO_DUE = frozenset(
+    {InvoiceStatus.PAID, InvoiceStatus.REJECTED, InvoiceStatus.FAILED, InvoiceStatus.EXTRACTING}
+)
 
 
 class InvoiceOut(BaseModel):
@@ -33,6 +41,12 @@ class InvoiceOut(BaseModel):
     fallback_reason: str | None
     errors_open: int
     warnings_open: int
+    overdue: bool
+    due_soon: bool
+    days_to_due: int | None
+    approvals_required: int
+    approvals_given: int
+    paid_on: date | None
     has_thumbnail: bool
     created_at: datetime
     updated_at: datetime
@@ -40,6 +54,8 @@ class InvoiceOut(BaseModel):
     @classmethod
     def of(cls, i: Invoice) -> "InvoiceOut":
         open_ = [x for x in i.issues if not x.resolved]
+        unpaid = i.status not in _NO_DUE and i.due_date is not None
+        days = (i.due_date - today_ist()).days if unpaid and i.due_date else None
         return cls(
             id=i.id,
             status=i.status,
@@ -58,6 +74,12 @@ class InvoiceOut(BaseModel):
             fallback_reason=i.fallback_reason,
             errors_open=sum(x.severity == Severity.ERROR for x in open_),
             warnings_open=sum(x.severity == Severity.WARNING for x in open_),
+            overdue=days is not None and days < 0,
+            due_soon=days is not None and 0 <= days <= get_settings().due_soon_days,
+            days_to_due=days,
+            approvals_required=i.approvals_required,
+            approvals_given=sum(a.round == i.approval_round for a in i.approvals),
+            paid_on=i.paid_on,
             has_thumbnail=i.document.thumbnail_key is not None,
             created_at=i.created_at,
             updated_at=i.updated_at,
@@ -123,6 +145,7 @@ class InvoiceDetailOut(InvoiceOut):
     issues: list[IssueOut]
     pages: list[PageInfo]
     document: DocumentOut
+    workflow: WorkflowOut | None = None
 
 
 class LineIn(BaseModel):

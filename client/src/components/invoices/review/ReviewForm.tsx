@@ -15,8 +15,10 @@ import { useAuth } from '@/providers/auth'
 import { ConfidenceTag } from './ConfidenceTag'
 import { DocumentPane } from './DocumentPane'
 import { IssuesPanel } from './IssuesPanel'
+import { Comments } from './Comments'
 import { LineItems } from './LineItems'
 import { ShortcutsDialog, ShortcutsHint } from './Shortcuts'
+import { EDITABLE, WorkflowBar } from './WorkflowBar'
 
 type Spec = { name: FieldName; required?: boolean; wide?: boolean; mono?: boolean }
 const SECTIONS: { title: string; fields: Spec[] }[] = [
@@ -89,6 +91,15 @@ function FieldRow({ spec, form, inv, value, active, onActive, onLocate }: FieldP
         )}
       </div>
       {issue && <p className="text-xs font-medium text-destructive">{issue.message}</p>}
+      {name === 'due_date' && !value && inv.workflow.suggested_due_date && (
+        <button
+          type="button"
+          className="mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-dashed px-2.5 text-xs hover:bg-muted"
+          onClick={() => form.setValue('due_date', inv.workflow.suggested_due_date ?? '', { shouldDirty: true })}
+        >
+          <Calculator className="size-3.5" aria-hidden="true" /> Use the vendor’s payment terms: <span className="num font-medium">{formatDate(inv.workflow.suggested_due_date)}</span>
+        </button>
+      )}
     </div>
   )
 }
@@ -189,6 +200,7 @@ export function ReviewForm({ inv }: { inv: InvoiceDetail }) {
   const errors = open.filter((i) => i.severity === 'ERROR').length
   const dup = open.find((i) => i.code === 'DUPLICATE_INVOICE' || i.code === 'POSSIBLE_DUPLICATE')
   const uploader = role === 'UPLOADER'
+  const locked = !EDITABLE.includes(inv.status)
   const reason = uploader
     ? 'Only an approver or admin can mark an invoice as reviewed.'
     : errors > 0
@@ -240,9 +252,12 @@ export function ReviewForm({ inv }: { inv: InvoiceDetail }) {
             >
               {downloading ? <Loader2 className="animate-spin" /> : <Download />} Download original
             </Button>
-            <Button type="button" variant="outline" disabled={actions.reExtract.isPending} onClick={() => setConfirmRe(true)}>
-              {actions.reExtract.isPending ? <Loader2 className="animate-spin" /> : null} Re-extract
-            </Button>
+            {!locked && (
+              <Button type="button" variant="outline" disabled={actions.reExtract.isPending} onClick={() => setConfirmRe(true)}>
+                {actions.reExtract.isPending ? <Loader2 className="animate-spin" /> : null} Re-extract
+              </Button>
+            )}
+            {!locked && (
             <Button
               type="button"
               disabled={!!reason || reviewedNow || actions.reviewed.isPending}
@@ -254,10 +269,13 @@ export function ReviewForm({ inv }: { inv: InvoiceDetail }) {
             >
               {actions.reviewed.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} {reviewedNow ? 'Reviewed' : 'Mark as reviewed'}
             </Button>
+            )}
           </div>
-          <p id="reviewed-reason" className="text-xs text-muted-foreground sm:text-right">
-            {reviewedNow ? 'Edit any field to review it again.' : (reason ?? 'Everything checks out. Ready when you are.')}
-          </p>
+          {!locked && (
+            <p id="reviewed-reason" className="text-xs text-muted-foreground sm:text-right">
+              {reviewedNow ? 'Edit any field to review it again.' : (reason ?? 'Everything checks out. Ready when you are.')}
+            </p>
+          )}
         </div>
       </div>
 
@@ -273,6 +291,8 @@ export function ReviewForm({ inv }: { inv: InvoiceDetail }) {
           )}
         </div>
       )}
+
+      <WorkflowBar inv={inv} flush={flush} />
 
       <div className="mt-6 flex items-center justify-between gap-3">
         <div role="tablist" aria-label="Review view" className="inline-flex rounded-md border p-1 lg:hidden">
@@ -293,14 +313,15 @@ export function ReviewForm({ inv }: { inv: InvoiceDetail }) {
         <div id="panel-details" role="tabpanel" aria-labelledby="tab-details" className={cn('space-y-6', tab === 'details' ? 'block' : 'hidden lg:block')}>
           <IssuesPanel
             issues={inv.issues}
-            canResolve={!uploader}
+            canResolve={!uploader && !locked}
             validating={saving || dirty}
             onGo={focusField}
             onResolve={(issue, note) => actions.resolve.mutateAsync({ issue, note })}
           />
-          <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void flush() }} noValidate aria-label="Extracted invoice fields">
+          <form onSubmit={(e) => { e.preventDefault(); void flush() }} noValidate aria-label="Extracted invoice fields">
+            <div className="space-y-6">
             {SECTIONS.map((s) => (
-              <fieldset key={s.title} className="sheet min-w-0 p-4 md:p-5">
+              <fieldset key={s.title} disabled={locked} className="sheet min-w-0 p-4 md:p-5">
                 <legend className="px-1 text-lg font-semibold">{s.title}</legend>
                 <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
                   {s.fields.map((f) => (
@@ -311,16 +332,19 @@ export function ReviewForm({ inv }: { inv: InvoiceDetail }) {
             ))}
             <fieldset className="sheet min-w-0 p-4 md:p-5">
               <legend className="px-1 text-lg font-semibold">Line items</legend>
-              <LineItems form={form} recalc={recalc} hasIssue={open.some((i) => i.field === 'line_items' || i.code === 'LINES_SUBTOTAL')} />
+              <LineItems locked={locked} form={form} recalc={recalc} hasIssue={open.some((i) => i.field === 'line_items' || i.code === 'LINES_SUBTOTAL')} />
             </fieldset>
             <div className="flex justify-end">
-              <Button type="submit" variant="outline" disabled={!dirty || saving}>
+              <Button type="submit" variant="outline" disabled={!dirty || saving || locked}>
                 {saving && <Loader2 className="animate-spin" />} Save now
               </Button>
+            </div>
             </div>
           </form>
         </div>
       </div>
+
+      <Comments invoiceId={inv.id} />
 
       <ShortcutsDialog open={help} onOpenChange={setHelp} />
       <Dialog open={confirmRe} onOpenChange={setConfirmRe}>

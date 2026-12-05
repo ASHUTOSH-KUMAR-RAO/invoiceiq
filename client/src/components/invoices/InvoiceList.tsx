@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { FileSearch, Inbox, Loader2, RotateCcw, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowUpDown, FileSearch, Inbox, Loader2, RotateCcw, Search, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Thumb } from '@/components/documents/DocumentList'
-import { FallbackHint, InvoiceStatusBadge, SourceChip } from '@/components/invoices/status'
+import { DueChip, FallbackHint, InvoiceStatusBadge, SourceChip } from '@/components/invoices/status'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth'
 import { useLiveConnected } from '@/providers/live'
 
-const STATUSES: (InvoiceStatus | 'ALL')[] = ['ALL', 'NEEDS_REVIEW', 'READY_FOR_APPROVAL', 'EXTRACTING', 'FAILED']
+const STATUSES: (InvoiceStatus | 'ALL')[] = ['ALL', 'NEEDS_REVIEW', 'READY_FOR_APPROVAL', 'PENDING_APPROVAL', 'APPROVED', 'PAID', 'REJECTED', 'ON_HOLD', 'EXTRACTING', 'FAILED']
 
 export function InvoiceRow({ inv }: { inv: InvoiceSummary }) {
   const issues = inv.errors_open + inv.warnings_open
@@ -33,6 +33,14 @@ export function InvoiceRow({ inv }: { inv: InvoiceSummary }) {
           <time dateTime={inv.invoice_date ?? undefined} className="num">
             {inv.invoice_date ? formatDate(inv.invoice_date) : 'No date'}
           </time>
+          {inv.due_date && inv.status !== 'PAID' && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                due <time dateTime={inv.due_date} className="num">{formatDate(inv.due_date)}</time>
+              </span>
+            </>
+          )}
           {inv.vendor_name && (
             <>
               <span aria-hidden="true">·</span>
@@ -46,9 +54,14 @@ export function InvoiceRow({ inv }: { inv: InvoiceSummary }) {
       <p className="num w-32 text-right text-base font-semibold">{formatRupees(inv.total)}</p>
       <div className="flex min-w-40 flex-col items-end gap-1.5">
         <InvoiceStatusBadge status={inv.status} />
-        <span className="num text-xs text-muted-foreground" title="Errors and warnings still open">
-          {issues === 0 ? 'No open issues' : `${issues} open ${issues === 1 ? 'issue' : 'issues'}`}
-        </span>
+        <DueChip inv={inv} />
+        {inv.status === 'PENDING_APPROVAL' ? (
+          <span className="num text-xs text-muted-foreground">{inv.approvals_given} of {inv.approvals_required} approvals</span>
+        ) : (
+          <span className="num text-xs text-muted-foreground" title="Errors and warnings still open">
+            {issues === 0 ? 'No open issues' : `${issues} open ${issues === 1 ? 'issue' : 'issues'}`}
+          </span>
+        )}
         {inv.extraction_source === 'RULES' && <SourceChip source="RULES" />}
       </div>
     </motion.li>
@@ -118,6 +131,28 @@ export function InvoiceList({ initialStatus = 'ALL' }: { initialStatus?: Invoice
             {s === 'ALL' ? 'All' : STATUS_LABEL[s]}
           </button>
         ))}
+      </div>
+
+      <div role="group" aria-label="Filter by due date" className="mt-2 flex flex-wrap items-center gap-2">
+        {([['', 'Any due date'], ['overdue', 'Overdue'], ['soon', 'Due in 7 days']] as const).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={f.due === v}
+            onClick={() => set('due', v)}
+            className={cn('h-11 rounded-md border px-4 text-sm font-medium transition-colors', f.due === v ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card/60 hover:bg-muted')}
+          >
+            {label}
+          </button>
+        ))}
+        <div className="ml-auto flex items-center gap-2">
+          <ArrowUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
+          <label htmlFor="inv-sort" className="sr-only">Sort invoices</label>
+          <Select id="inv-sort" value={f.sort} onChange={(e) => set('sort', e.target.value as InvoiceFilters['sort'])} className="w-52">
+            <option value="created">Newest first</option>
+            <option value="due">Due date, soonest first</option>
+          </Select>
+        </div>
       </div>
 
       <details className="mt-3 rounded-md border bg-card/60 open:pb-4">

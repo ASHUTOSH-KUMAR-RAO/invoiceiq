@@ -3,7 +3,7 @@ import { get, send } from './api'
 import type { Doc } from './documents'
 import type { FieldName, Patch } from './review'
 
-export type InvoiceStatus = 'EXTRACTING' | 'NEEDS_REVIEW' | 'READY_FOR_APPROVAL' | 'FAILED'
+export type InvoiceStatus = 'EXTRACTING' | 'NEEDS_REVIEW' | 'READY_FOR_APPROVAL' | 'PENDING_APPROVAL' | 'APPROVED' | 'PAID' | 'REJECTED' | 'ON_HOLD' | 'FAILED'
 export type Severity = 'ERROR' | 'WARNING' | 'INFO'
 export type FieldMeta = { confidence: number; page: number | null; bbox: [number, number, number, number] | null; source: 'AI' | 'RULES' | 'USER' }
 
@@ -25,9 +25,30 @@ export type InvoiceSummary = {
   fallback_reason: string | null
   errors_open: number
   warnings_open: number
+  overdue: boolean
+  due_soon: boolean
+  days_to_due: number | null
+  approvals_required: number
+  approvals_given: number
+  paid_on: string | null
   has_thumbnail: boolean
   created_at: string
   updated_at: string
+}
+export type PaymentMethod = 'NEFT' | 'RTGS' | 'UPI' | 'CHEQUE' | 'OTHER'
+export type ActionName = 'submit' | 'approve' | 'reject' | 'hold' | 'release' | 'pay' | 'reopen'
+export type ActionState = { allowed: boolean; reason: string | null }
+export type WorkflowEvent = { id: string; action: string; from_status: string; to_status: string; actor_id: string | null; actor_name: string; note: string | null; created_at: string }
+export type Workflow = {
+  approvals_required: number
+  admin_required: boolean
+  approvals: { user_id: string | null; name: string; role: string; note: string | null; created_at: string }[]
+  actions: Record<ActionName, ActionState>
+  timeline: WorkflowEvent[]
+  suggested_due_date: string | null
+  paid_on: string | null
+  payment_method: PaymentMethod | null
+  payment_reference: string | null
 }
 export type Line = { id: string; position: number; description: string; hsn_sac: string | null; quantity: string | null; unit: string | null; unit_price: string | null; tax_rate: string | null; amount: string | null }
 export type Issue = { id: string; code: string; field: string | null; severity: Severity; message: string; related_invoice_id: string | null; resolved: boolean; resolution_note: string | null }
@@ -42,6 +63,7 @@ export type InvoiceDetail = InvoiceSummary &
     issues: Issue[]
     pages: { page_number: number; width: number; height: number }[]
     document: Doc
+    workflow: Workflow
   }
 export type InvoiceList = { items: InvoiceSummary[]; next_cursor: string | null }
 export type Vendor = { id: string; name: string; gstin: string | null }
@@ -50,6 +72,11 @@ export const STATUS_LABEL: Record<InvoiceStatus, string> = {
   EXTRACTING: 'Extracting',
   NEEDS_REVIEW: 'Needs review',
   READY_FOR_APPROVAL: 'Ready for approval',
+  PENDING_APPROVAL: 'Pending approval',
+  APPROVED: 'Approved',
+  PAID: 'Paid',
+  REJECTED: 'Rejected',
+  ON_HOLD: 'On hold',
   FAILED: 'Extraction failed',
 }
 
@@ -70,9 +97,10 @@ export const FIELD_LABEL: Record<FieldName, string> = {
   subtotal: 'Subtotal', cgst: 'CGST', sgst: 'SGST', igst: 'IGST', cess: 'Cess', discount: 'Discount', round_off: 'Round off', total: 'Total',
 }
 
-export type InvoiceFilters = { status: InvoiceStatus | 'ALL'; q: string; vendor: string; from: string; to: string; min: string; max: string }
-export const NO_FILTERS: InvoiceFilters = { status: 'ALL', q: '', vendor: '', from: '', to: '', min: '', max: '' }
-export const isFiltered = (f: InvoiceFilters) => Object.entries(f).some(([k, v]) => (k === 'status' ? v !== 'ALL' : v.trim() !== ''))
+export type InvoiceFilters = { status: InvoiceStatus | 'ALL'; q: string; vendor: string; from: string; to: string; min: string; max: string; due: '' | 'overdue' | 'soon'; sort: 'created' | 'due' }
+export const NO_FILTERS: InvoiceFilters = { status: 'ALL', q: '', vendor: '', from: '', to: '', min: '', max: '', due: '', sort: 'created' }
+/** Sorting is a view choice, not a filter: it doesn't make an empty list "no matches". */
+export const isFiltered = (f: InvoiceFilters) => Object.entries(f).some(([k, v]) => (k === 'sort' ? false : k === 'status' ? v !== 'ALL' : v.trim() !== ''))
 
 export function useInvoices(orgId: string | undefined, f: InvoiceFilters, opts: { limit?: number; poll?: boolean } = {}) {
   const limit = opts.limit ?? 20
@@ -89,6 +117,8 @@ export function useInvoices(orgId: string | undefined, f: InvoiceFilters, opts: 
       if (f.to) p.set('date_to', f.to)
       if (f.min) p.set('min_amount', f.min)
       if (f.max) p.set('max_amount', f.max)
+      if (f.due) p.set('due', f.due)
+      if (f.sort !== 'created') p.set('sort', f.sort)
       return get<InvoiceList>(`/invoices?${p}`)
     },
     getNextPageParam: (last) => last.next_cursor,
@@ -123,6 +153,13 @@ export function useInvoiceActions(id: string) {
     save: useMutation({ mutationFn: (patch: Patch) => send<InvoiceDetail>('patch', `/invoices/${id}`, patch), onSuccess: done }),
     reviewed: useMutation({ mutationFn: () => send<InvoiceDetail>('post', `/invoices/${id}/mark-reviewed`), onSuccess: done }),
     resolve: useMutation({ mutationFn: (v: { issue: string; note: string }) => send<InvoiceDetail>('post', `/invoices/${id}/issues/${v.issue}/resolve`, { note: v.note }), onSuccess: done }),
+    workflow: useMutation({
+      mutationFn: (v: { action: ActionName; body?: Record<string, unknown> }) => send<InvoiceDetail>('post', `/invoices/${id}/${v.action}`, v.body ?? {}),
+      onSuccess: (inv) => {
+        done(inv)
+        void qc.invalidateQueries({ queryKey: ['inbox'] })
+      },
+    }),
     reExtract: useMutation({
       mutationFn: () => send<InvoiceSummary>('post', `/invoices/${id}/re-extract`),
       onSuccess: () => {

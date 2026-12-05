@@ -33,7 +33,7 @@ function InProgress() {
   )
 }
 
-const VALID = ['EXTRACTING', 'NEEDS_REVIEW', 'READY_FOR_APPROVAL', 'FAILED']
+const VALID = ['EXTRACTING', 'NEEDS_REVIEW', 'READY_FOR_APPROVAL', 'PENDING_APPROVAL', 'APPROVED', 'PAID', 'REJECTED', 'ON_HOLD', 'FAILED']
 
 export default function Invoices() {
   const [params] = useSearchParams()

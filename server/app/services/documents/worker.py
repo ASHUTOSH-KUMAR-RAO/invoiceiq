@@ -24,6 +24,7 @@ from app.core.security import utcnow
 from app.db.session import _sessionmaker
 from app.models import Document, DocumentPage, DocumentStatus, Invoice, InvoiceStatus, OcrEngine
 from app.schemas.document import DocumentOut
+from app.services import overdue
 from app.services.documents.events import hub
 from app.services.documents.files import Kind
 from app.services.documents.ocr import (
@@ -66,7 +67,10 @@ class Worker:
     async def start(self) -> None:
         await self.recover_stale()
         loops = [self._loop() for _ in range(self.settings.ocr_concurrency)]
-        self._tasks = [asyncio.create_task(c) for c in (*loops, self._reaper(), self._backfill())]
+        self._tasks = [
+            asyncio.create_task(c)
+            for c in (*loops, self._reaper(), self._backfill(), self._scheduler())
+        ]
         log.info("worker started", extra={"concurrency": self.settings.ocr_concurrency})
 
     async def stop(self) -> None:
@@ -115,6 +119,17 @@ class Worker:
             )
         for doc_id in ids:
             await run_extraction(doc_id, settings=self.settings, maker=self.maker)
+
+    async def _scheduler(self) -> None:
+        """Daily jobs. Every instance ticks; the database decides which one does the work."""
+        while True:
+            try:
+                await overdue.run_daily(self.maker)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("overdue check failed")
+            await asyncio.sleep(self.settings.overdue_check_seconds)
 
     async def _reaper(self) -> None:
         while True:

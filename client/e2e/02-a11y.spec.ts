@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { authHeaders, savedCreds, seedInvoices, setTheme, signIn } from './helpers'
+import { authHeaders, register, seedInvoices, setTheme, signIn } from './helpers'
 
 const WIDTHS = [375, 768, 1280, 1536]
 const THEMES = ['light', 'dark'] as const
@@ -29,7 +29,7 @@ const detail = (over: Record<string, unknown>) => ({
 
 test('a11y + no horizontal overflow on every new page and state, 4 widths x 2 themes', async ({ page, context }) => {
   test.setTimeout(900_000)
-  const creds = savedCreds()
+  const creds = await register(context)
   await signIn(context, creds)
   await seedInvoices(context, creds, ['inv-clean.pdf', 'inv-bad.pdf', 'inv-inter.pdf'])
   const list = (await (await context.request.get('/api/invoices?limit=50', { headers: await authHeaders(context, creds) })).json()) as { data: { items: { id: string; invoice_number: string; status: string }[] } }

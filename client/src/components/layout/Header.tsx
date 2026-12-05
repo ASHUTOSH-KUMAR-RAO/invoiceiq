@@ -1,4 +1,4 @@
-import { FileText, LayoutDashboard, LogOut, Menu, Users } from 'lucide-react'
+import { Bell, Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ScrollText, Settings, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '@/components/ui/avatar'
@@ -9,6 +9,7 @@ import { useAuth } from '@/providers/auth'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { Logo } from './Logo'
+import { NotificationBell } from './NotificationBell'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu, useSignOut } from './UserMenu'
 
@@ -37,9 +38,20 @@ export function Header() {
         <Logo />
         <div className="hidden items-center gap-1 md:flex">
           {signedIn && (
-            <Button variant="ghost" asChild>
-              <Link to="/invoices"><FileText /> Invoices</Link>
-            </Button>
+            <>
+              <Button variant="ghost" asChild>
+                <Link to="/invoices"><FileText /> Invoices</Link>
+              </Button>
+              {(role === 'ADMIN' || role === 'APPROVER') && (
+                <Button variant="ghost" asChild>
+                  <Link to="/approvals"><ClipboardCheck /> Approvals</Link>
+                </Button>
+              )}
+              <Button variant="ghost" asChild>
+                <Link to="/vendors"><Building2 /> Vendors</Link>
+              </Button>
+              <NotificationBell />
+            </>
           )}
           <ThemeToggle />
           {signedIn ? (
@@ -58,6 +70,8 @@ export function Header() {
           )}
         </div>
 
+        <div className="flex items-center gap-1 md:hidden">
+        {signedIn && <NotificationBell />}
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu">
@@ -91,6 +105,19 @@ export function Header() {
                       <Link to="/invoices"><FileText /> Invoices</Link>
                     </Button>
                   </SheetClose>
+                  {([
+                    ['/approvals', ClipboardCheck, 'Approvals', role === 'ADMIN' || role === 'APPROVER'],
+                    ['/vendors', Building2, 'Vendors', true],
+                    ['/notifications', Bell, 'Notifications', true],
+                    ['/settings', Settings, 'Settings', true],
+                    ['/audit', ScrollText, 'Audit log', role === 'ADMIN'],
+                  ] as const).filter((x) => x[3]).map(([to, Icon, label]) => (
+                    <SheetClose asChild key={to}>
+                      <Button asChild size="lg" variant="outline" className="justify-start">
+                        <Link to={to}><Icon /> {label}</Link>
+                      </Button>
+                    </SheetClose>
+                  ))}
                   <SheetClose asChild>
                     <Button asChild size="lg" variant="outline" className="justify-start">
                       <Link to="/team"><Users /> Team</Link>
@@ -121,6 +148,7 @@ export function Header() {
             </div>
           </SheetContent>
         </Sheet>
+        </div>
       </div>
     </header>
   )

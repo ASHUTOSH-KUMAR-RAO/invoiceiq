@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     ai_max_chars: int = 24_000
     low_confidence: float = 0.6
 
+    # Phase 5: email through Resend (without a key, notifications are in-app only) and due dates.
+    resend_api_key: str | None = None
+    resend_from: str = "InvoiceIQ <onboarding@resend.dev>"
+    resend_base_url: str = "https://api.resend.com"
+    due_soon_days: int = 7
+    overdue_check_seconds: int = 900
+
     @field_validator("database_url", "direct_url")
     @classmethod
     def _normalize_db(cls, v: str | None) -> str | None:

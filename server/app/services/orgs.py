@@ -9,6 +9,7 @@ from app.core.errors import AppError
 from app.core.security import hash_token, new_opaque_token, utcnow
 from app.models import Invitation, Membership, Organization, Role, User
 from app.schemas.auth import MemberOut
+from app.services import audit
 
 LAST_ADMIN = AppError("A workspace needs at least one admin.", status_code=409, code="last_admin")
 NOT_FOUND_MEMBER = AppError("Member not found.", status_code=404, code="member_not_found")
@@ -37,8 +38,22 @@ async def member_count(session: AsyncSession, org_id: uuid.UUID) -> int:
     ) or 0
 
 
-async def rename_org(session: AsyncSession, org: Organization, name: str) -> Organization:
+async def rename_org(
+    session: AsyncSession, org: Organization, name: str, actor: User
+) -> Organization:
+    old = org.name
     org.name = name
+    audit.record(
+        session,
+        org_id=org.id,
+        actor=actor,
+        action="organization.renamed",
+        entity_type="organization",
+        entity_id=org.id,
+        label=name,
+        before={"name": old},
+        after={"name": name},
+    )
     await session.commit()
     return org
 
@@ -65,25 +80,51 @@ async def _locked_membership(
 
 
 async def change_role(
-    session: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID, role: Role
+    session: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID, role: Role, actor: User
 ) -> None:
     target, admins = await _locked_membership(session, org_id, user_id)
     if target.role == Role.ADMIN and role != Role.ADMIN and admins <= 1:
         raise LAST_ADMIN
+    member = await session.get(User, user_id)
+    audit.record(
+        session,
+        org_id=org_id,
+        actor=actor,
+        action="member.role_changed",
+        entity_type="member",
+        entity_id=user_id,
+        label=member.name if member else None,
+        before={"role": target.role.value},
+        after={"role": role.value},
+    )
     target.role = role
     await session.commit()
 
 
-async def remove_member(session: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID) -> None:
+async def remove_member(
+    session: AsyncSession, org_id: uuid.UUID, user_id: uuid.UUID, actor: User
+) -> None:
     target, admins = await _locked_membership(session, org_id, user_id)
     if target.role == Role.ADMIN and admins <= 1:
         raise LAST_ADMIN
+    member = await session.get(User, user_id)
+    audit.record(
+        session,
+        org_id=org_id,
+        actor=actor,
+        action="member.removed",
+        entity_type="member",
+        entity_id=user_id,
+        label=member.name if member else None,
+        before={"role": target.role.value},
+        after={"role": None},
+    )
     await session.delete(target)
     await session.commit()
 
 
 async def create_invitation(
-    session: AsyncSession, org_id: uuid.UUID, invited_by: uuid.UUID, email: str, role: Role
+    session: AsyncSession, org_id: uuid.UUID, invited_by: User, email: str, role: Role
 ) -> tuple[Invitation, str]:
     already = await session.scalar(
         select(Membership.id)
@@ -106,10 +147,22 @@ async def create_invitation(
         email=email,
         role=role,
         token_hash=hash_token(raw),
-        invited_by=invited_by,
+        invited_by=invited_by.id,
         expires_at=utcnow() + timedelta(days=get_settings().invitation_days),
     )
     session.add(inv)
+    await session.flush()
+    audit.record(
+        session,
+        org_id=org_id,
+        actor=invited_by,
+        action="member.invited",
+        entity_type="member",
+        entity_id=inv.id,
+        label=email,
+        before={"role": None},
+        after={"role": role.value},
+    )
     await session.commit()
     await session.refresh(inv)
     return inv, raw
@@ -129,7 +182,7 @@ async def list_pending_invitations(session: AsyncSession, org_id: uuid.UUID) -> 
 
 
 async def revoke_invitation(
-    session: AsyncSession, org_id: uuid.UUID, invitation_id: uuid.UUID
+    session: AsyncSession, org_id: uuid.UUID, invitation_id: uuid.UUID, actor: User
 ) -> None:
     result = await session.execute(
         delete(Invitation).where(
@@ -140,6 +193,15 @@ async def revoke_invitation(
     )
     if result.rowcount == 0:  # type: ignore[attr-defined]
         raise AppError("Invitation not found.", status_code=404, code="invitation_not_found")
+    audit.record(
+        session,
+        org_id=org_id,
+        actor=actor,
+        action="member.invitation_revoked",
+        entity_type="member",
+        entity_id=invitation_id,
+        after={},
+    )
     await session.commit()
 
 

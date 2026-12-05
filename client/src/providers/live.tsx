@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { API_BASE, refreshSession } from '@/lib/api'
 import type { Doc, DocDetail, DocList } from '@/lib/documents'
 import { tokenStore } from '@/lib/token'
+import { toast } from 'sonner'
 import { useAuth } from './auth'
 
 /** Whether the live (Server-Sent Events) stream is connected. Pages poll only while it isn't. */
@@ -36,6 +37,8 @@ function applyInvoice(qc: QueryClient, inv: { id: string }) {
   void qc.invalidateQueries({ queryKey: ['invoice', inv.id] })
   void qc.invalidateQueries({ queryKey: ['invoices'] })
   void qc.invalidateQueries({ queryKey: ['invoice-summary'] })
+  void qc.invalidateQueries({ queryKey: ['inbox'] })
+  void qc.invalidateQueries({ queryKey: ['vendor-list'] })
 }
 
 function handle(qc: QueryClient, event: string, data: string) {
@@ -43,6 +46,11 @@ function handle(qc: QueryClient, event: string, data: string) {
     const doc = JSON.parse(data) as Doc
     if (event === 'document') applyDoc(qc, doc)
     if (event === 'invoice') applyInvoice(qc, doc)
+    if (event === 'comment') void qc.invalidateQueries({ queryKey: ['comments', (JSON.parse(data) as { invoice_id: string }).invoice_id] })
+    if (event === 'notification') {
+      void qc.invalidateQueries({ queryKey: ['notifications'] })
+      toast((JSON.parse(data) as { title: string }).title)
+    }
     if (event === 'deleted') void qc.invalidateQueries({ queryKey: ['documents'] })
   } catch {
     /* ignore malformed frames */

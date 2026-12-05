@@ -129,7 +129,7 @@ async def ensure_vendor(
         .first()
     )
     if found:
-        return found.id
+        return found.merged_into_id or found.id  # a merged vendor redirects to its survivor
     vendor = Vendor(
         organization_id=org_id, name=(name or g)[:200].strip(), gstin=g if has_gstin else None
     )

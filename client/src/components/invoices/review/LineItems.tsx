@@ -15,7 +15,7 @@ const COLS: Col[] = [
   { key: 'amount', label: 'Amount (₹)', width: 'w-36', money: true },
 ]
 
-export function LineItems({ form, recalc, hasIssue }: { form: UseFormReturn<FormValues>; recalc: (row?: number) => void; hasIssue: boolean }) {
+export function LineItems({ locked, form, recalc, hasIssue }: { locked: boolean; form: UseFormReturn<FormValues>; recalc: (row?: number) => void; hasIssue: boolean }) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: 'line_items' })
   return (
     <div>
@@ -23,7 +23,7 @@ export function LineItems({ form, recalc, hasIssue }: { form: UseFormReturn<Form
         <p className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">No line items were found. Add them if the invoice lists any.</p>
       ) : (
         <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Line items table, scrolls sideways on small screens">
-          <table className="w-full min-w-[46rem] border-separate border-spacing-y-2 text-sm">
+          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0"><table className="w-full min-w-[46rem] border-separate border-spacing-y-2 text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
                 {COLS.map((c) => (
@@ -72,7 +72,7 @@ export function LineItems({ form, recalc, hasIssue }: { form: UseFormReturn<Form
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></fieldset>
         </div>
       )}
       <Button
@@ -80,6 +80,7 @@ export function LineItems({ form, recalc, hasIssue }: { form: UseFormReturn<Form
         variant="outline"
         size="sm"
         className="mt-3"
+        disabled={locked}
         onClick={() => {
           append({ ...EMPTY_LINE })
           queueMicrotask(() => document.getElementById(`line-${fields.length}-description`)?.focus())

@@ -12,6 +12,7 @@ from app.core.errors import AppError
 from app.core.security import utcnow
 from app.models import Document, DocumentPage, DocumentStatus, Role
 from app.schemas.document import DocumentOut, UploadItemOut
+from app.services import audit
 from app.services.documents.events import hub
 from app.services.documents.files import clean_filename, validate_upload
 from app.services.documents.storage import StorageError, get_storage, new_key
@@ -103,6 +104,17 @@ async def upload_one(
         stage="Queued",
     )
     session.add(doc)
+    await session.flush()
+    audit.record(
+        session,
+        org_id=org_id,
+        actor=ctx.user,
+        action="invoice.uploaded",
+        entity_type="invoice",
+        entity_id=doc.id,
+        label=name,
+        after={"file": name},
+    )
     await session.commit()
     await session.refresh(doc)
     _publish(doc)
@@ -200,5 +212,16 @@ async def soft_delete(session: AsyncSession, ctx: AuthContext, doc_id: uuid.UUID
             code="forbidden",
         )
     doc.deleted_at = utcnow()
+    audit.record(
+        session,
+        org_id=ctx.org.id,
+        actor=ctx.user,
+        action="invoice.deleted",
+        entity_type="invoice",
+        entity_id=doc.id,
+        label=doc.original_filename,
+        before={"deleted": False},
+        after={"deleted": True},
+    )
     await session.commit()
     hub.publish(doc.organization_id, {"type": "deleted", "document": {"id": str(doc.id)}})

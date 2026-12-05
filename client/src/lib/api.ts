@@ -127,6 +127,6 @@ api.interceptors.response.use(
 export async function get<T>(url: string): Promise<T> {
   return (await api.get<ApiEnvelope<T>>(url)).data.data as T
 }
-export async function send<T>(method: 'post' | 'patch' | 'delete', url: string, body?: unknown): Promise<T> {
+export async function send<T>(method: 'post' | 'patch' | 'put' | 'delete', url: string, body?: unknown): Promise<T> {
   return (await api.request<ApiEnvelope<T>>({ method, url, data: body })).data.data as T
 }

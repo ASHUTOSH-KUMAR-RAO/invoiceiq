@@ -1,4 +1,4 @@
-import { FileText, LayoutDashboard, LogOut, Users } from 'lucide-react'
+import { Bell, Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, ScrollText, Settings, Users } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
@@ -40,9 +40,28 @@ export function UserMenu() {
         <DropdownMenuItem asChild>
           <Link to="/invoices"><FileText /> Invoices</Link>
         </DropdownMenuItem>
+        {(role === 'ADMIN' || role === 'APPROVER') && (
+          <DropdownMenuItem asChild>
+            <Link to="/approvals"><ClipboardCheck /> Approvals</Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem asChild>
+          <Link to="/vendors"><Building2 /> Vendors</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/notifications"><Bell /> Notifications</Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to="/team"><Users /> Team</Link>
         </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/settings"><Settings /> Settings</Link>
+        </DropdownMenuItem>
+        {role === 'ADMIN' && (
+          <DropdownMenuItem asChild>
+            <Link to="/audit"><ScrollText /> Audit log</Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void signOut()}>
           <LogOut /> Log out

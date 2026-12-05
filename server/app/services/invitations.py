@@ -6,7 +6,7 @@ from app.core.security import hash_password
 from app.models import Invitation, Membership, Organization, User
 from app.schemas.auth import SessionOut
 from app.schemas.org import InvitationPreviewOut
-from app.services import auth, orgs
+from app.services import audit, auth, orgs
 
 
 async def preview(session: AsyncSession, token: str) -> InvitationPreviewOut:
@@ -68,4 +68,15 @@ async def accept(
     if not already:
         session.add(Membership(user_id=user.id, organization_id=inv.organization_id, role=inv.role))
         await session.flush()
+        audit.record(
+            session,
+            org_id=inv.organization_id,
+            actor=user,
+            action="member.joined",
+            entity_type="member",
+            entity_id=user.id,
+            label=user.name,
+            before={"role": None},
+            after={"role": inv.role.value},
+        )
     return await auth.start_session(session, user, inv.organization_id)
