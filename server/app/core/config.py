@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     client_url: Annotated[list[str], NoDecode] = Field(default=["http://localhost:5173"])
     trust_proxy: bool = False
     rate_limit: str = "120/minute"
+    rate_limit_enabled: bool = True
+    jwt_secret: str = Field(min_length=32, description="HS256 signing key for access tokens")
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+    invitation_days: int = 7
 
     @field_validator("database_url", "direct_url")
     @classmethod
@@ -34,6 +39,10 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return [o.strip().rstrip("/") for o in v.split(",") if o.strip()]
         return v
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.environment == "production"
 
     @property
     def alembic_url(self) -> str:

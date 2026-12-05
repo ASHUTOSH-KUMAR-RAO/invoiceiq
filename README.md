@@ -1,10 +1,10 @@
 # InvoiceIQ
 
-AI invoice processing for accounts payable: upload invoice PDFs or photos, extract and validate the data, run approvals. **Phase 1: project setup and the "Ledger" design system.**
+AI invoice processing for accounts payable: upload invoice PDFs or photos, extract and validate the data, run approvals. **Phase 2: authentication, workspaces and roles** (on top of the Phase 1 setup and "Ledger" design system).
 
-| Light | Dark |
+| Sign in | Team (dark) |
 |---|---|
-| ![light](docs/screenshots/light-desktop.webp) | ![dark](docs/screenshots/dark-desktop.webp) |
+| ![login](docs/screenshots/auth-login-desktop-light.webp) | ![team](docs/screenshots/team-desktop-dark.webp) |
 
 ## Stack
 - **server/** Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic, Pydantic v2, uv, pytest, ruff, mypy
@@ -36,11 +36,24 @@ npm run client:test; npm --prefix client run lint; npm run client:build
 | server/.env | `DATABASE_URL` | Async connection (`postgresql+asyncpg://…`; plain `postgresql://` is auto-converted). Required. |
 | | `DIRECT_URL` | Non-pooled URL for Alembic (falls back to `DATABASE_URL`). |
 | | `CLIENT_URL` | Comma-separated allowed origins for CORS (trailing slashes ignored). |
+| | `JWT_SECRET` | HS256 signing key, 32+ chars. Required. `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| | `ENVIRONMENT` | `production` makes the refresh cookie `Secure` and hides API docs. |
 | | `TRUST_PROXY` | `true` behind Railway/any proxy so client IPs are read from `X-Forwarded-For`. |
 | client/.env | `VITE_API_URL` | API base path, `/api`. |
 | | `VITE_PROXY_TARGET` | Dev proxy target (default `http://localhost:8000`). |
 
 `.env` files are git-ignored. The server exits with a clear message if a required variable is missing.
+
+## Auth model
+- **Access token**: JWT, 15 min, kept in memory by the client (never in storage). **Refresh token**: opaque, 7 days, `httpOnly` + `SameSite=Lax` cookie scoped to `/api/auth`, stored hashed, single-use with rotation. Presenting a used token revokes all of that user's sessions.
+- `/auth/refresh` and `/auth/logout` reject requests whose `Origin`/`Referer` is not in `CLIENT_URL`.
+- The active workspace is carried in the access token; every query is scoped to it and roles are checked against the database on each request.
+- Roles: `ADMIN` (team + settings), `APPROVER`, `UPLOADER`. A workspace can never lose its last admin.
+- Invitations are single-use links (7 days). Email delivery isn't built yet: the admin copies the link.
+- Rate limits: login 10/min, register 5/min, invitations 10/min per IP.
+
+## Server tests
+Auth tests use a real Postgres database `invoiceiq_test` on the Docker instance (`npm run db:up` first); the test run creates it automatically.
 
 ## API conventions
 Every response is `{ success, message, data, error }`. Errors carry `error: { code, details }`; unexpected errors never leak stack traces. Each response has an `X-Request-ID`.

@@ -1,3 +1,4 @@
+import pytest
 from httpx import AsyncClient
 from pydantic import BaseModel
 
@@ -12,7 +13,9 @@ async def test_health_ok(client: AsyncClient) -> None:
     assert r.headers["x-request-id"] and r.headers["x-content-type-options"] == "nosniff"
 
 
-async def test_health_db_down(client: AsyncClient, db_down: None, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+async def test_health_db_down(
+    client: AsyncClient, db_down: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def fast(*_: object, **__: object) -> None: ...
 
     monkeypatch.setattr("app.db.session.asyncio.sleep", fast)

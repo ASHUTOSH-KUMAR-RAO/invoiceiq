@@ -1,40 +1,105 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Any
 
+import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
-os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://u:p@localhost:1/test")
+TEST_DB = "invoiceiq_test"
+BASE = os.environ.get("TEST_DATABASE_BASE", "postgresql://invoiceiq:invoiceiq@localhost:5439")
+os.environ["DATABASE_URL"] = f"{BASE}/{TEST_DB}"
+os.environ["DIRECT_URL"] = os.environ["DATABASE_URL"]
+os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-123456"
 os.environ["CLIENT_URL"] = "http://localhost:5173/,https://app.example.com"
+os.environ["RATE_LIMIT_ENABLED"] = "false"
+os.environ["ENVIRONMENT"] = "development"
 
-from app.db.session import get_session  # noqa: E402
+from app.core.limiter import limiter  # noqa: E402
+from app.db.base import Base  # noqa: E402
+from app.db.session import _sessionmaker, get_engine, get_session  # noqa: E402
 from app.main import app  # noqa: E402
 
+ORIGIN = {"Origin": "http://localhost:5173"}
+PASSWORD = "Sup3rSecret"
 
-class FakeSession:
-    def __init__(self, fail: bool) -> None:
-        self.fail = fail
-
-    async def execute(self, *_: object) -> None:
-        if self.fail:
-            raise ConnectionError("db down")
+Maker = Callable[[], Awaitable[AsyncClient]]
 
 
-def _override(fail: bool) -> None:
-    async def dep() -> AsyncIterator[FakeSession]:
-        yield FakeSession(fail)
+@pytest.fixture(scope="session", autouse=True)
+async def _schema() -> AsyncIterator[None]:
+    admin = await asyncpg.connect(f"{BASE}/postgres")
+    if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname=$1", TEST_DB):
+        await admin.execute(f'CREATE DATABASE "{TEST_DB}"')
+    await admin.close()
+    engine = get_engine()
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+    await engine.dispose()
 
-    app.dependency_overrides[get_session] = dep
+
+@pytest.fixture(autouse=True)
+async def _clean() -> None:
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    async with get_engine().begin() as conn:
+        await conn.execute(text(f"TRUNCATE {tables} CASCADE"))
+    limiter.reset()
 
 
 @pytest.fixture
-async def client() -> AsyncIterator[AsyncClient]:
-    _override(fail=False)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-        yield c
+async def make_client() -> AsyncIterator[Maker]:
+    """Each client has its own cookie jar, i.e. its own browser."""
+    opened: list[AsyncClient] = []
+
+    async def make() -> AsyncClient:
+        c = AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=ORIGIN)
+        opened.append(c)
+        return c
+
+    yield make
+    for c in opened:
+        await c.aclose()
     app.dependency_overrides.clear()
 
 
 @pytest.fixture
+async def client(make_client: Maker) -> AsyncClient:
+    return await make_client()
+
+
+class FakeSession:
+    async def execute(self, *_: object) -> None:
+        raise ConnectionError("db down")
+
+
+@pytest.fixture
 def db_down() -> None:
-    _override(fail=True)
+    async def dep() -> AsyncIterator[FakeSession]:
+        yield FakeSession()
+
+    app.dependency_overrides[get_session] = dep
+
+
+async def signup(
+    c: AsyncClient, email: str = "owner@acme.com", org: str = "Acme Traders"
+) -> dict[str, Any]:
+    r = await c.post(
+        "/api/auth/register",
+        json={"name": "Asha Rao", "email": email, "organization_name": org, "password": PASSWORD},
+    )
+    assert r.status_code == 201, r.text
+    data: dict[str, Any] = r.json()["data"]
+    return data
+
+
+def bearer(session: dict[str, Any]) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session['access_token']}"}
+
+
+async def db_exec(sql: str, **params: Any) -> None:
+    async with _sessionmaker()() as s:
+        await s.execute(text(sql), params)
+        await s.commit()

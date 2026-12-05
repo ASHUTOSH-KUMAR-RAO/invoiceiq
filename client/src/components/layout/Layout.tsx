@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Footer } from './Footer'
@@ -19,16 +18,9 @@ export function Layout() {
       </a>
       <Header />
       {/* Opacity only: no transform is ever left on this wrapper. */}
-      <motion.main
-        id="main"
-        key={pathname}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="flex-1"
-      >
+      <main id="main" key={pathname} className="flex-1 animate-in fade-in duration-300">
         <Outlet />
-      </motion.main>
+      </main>
       <Footer />
     </div>
   )

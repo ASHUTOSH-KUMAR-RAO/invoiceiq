@@ -1,15 +1,23 @@
-import { Menu } from 'lucide-react'
+import { LayoutDashboard, LogOut, Menu, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { RoleBadge } from '@/components/ui/role-badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/providers/auth'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { Logo } from './Logo'
 import { ThemeToggle } from './ThemeToggle'
+import { UserMenu, useSignOut } from './UserMenu'
 
 export function Header() {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
+  const { status, me, role } = useAuth()
+  const signOut = useSignOut()
+  const signedIn = status === 'authenticated' && me && role
 
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8)
@@ -29,12 +37,20 @@ export function Header() {
         <Logo />
         <div className="hidden items-center gap-1 md:flex">
           <ThemeToggle />
-          <Button variant="ghost" asChild>
-            <Link to="/login">Sign in</Link>
-          </Button>
-          <Button asChild>
-            <Link to="/register">Create account</Link>
-          </Button>
+          {signedIn ? (
+            <UserMenu />
+          ) : status === 'loading' ? (
+            <Skeleton className="size-11 rounded-full" />
+          ) : (
+            <>
+              <Button variant="ghost" asChild>
+                <Link to="/login">Sign in</Link>
+              </Button>
+              <Button asChild>
+                <Link to="/register">Create account</Link>
+              </Button>
+            </>
+          )}
         </div>
 
         <Sheet open={open} onOpenChange={setOpen}>
@@ -49,16 +65,45 @@ export function Header() {
               <SheetDescription className="sr-only">Account links and theme</SheetDescription>
             </div>
             <nav className="flex flex-1 flex-col gap-3 p-5">
-              <SheetClose asChild>
-                <Button asChild size="lg">
-                  <Link to="/register">Create account</Link>
-                </Button>
-              </SheetClose>
-              <SheetClose asChild>
-                <Button asChild size="lg" variant="outline">
-                  <Link to="/login">Sign in</Link>
-                </Button>
-              </SheetClose>
+              {signedIn ? (
+                <>
+                  <div className="mb-2 flex items-center gap-3">
+                    <Avatar name={me.user.name} className="size-11" />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{me.user.name}</p>
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <span className="truncate">{me.active_organization.name}</span> <RoleBadge role={role} />
+                      </p>
+                    </div>
+                  </div>
+                  <SheetClose asChild>
+                    <Button asChild size="lg" variant="outline" className="justify-start">
+                      <Link to="/dashboard"><LayoutDashboard /> Dashboard</Link>
+                    </Button>
+                  </SheetClose>
+                  <SheetClose asChild>
+                    <Button asChild size="lg" variant="outline" className="justify-start">
+                      <Link to="/team"><Users /> Team</Link>
+                    </Button>
+                  </SheetClose>
+                  <Button size="lg" variant="ghost" className="justify-start" onClick={() => void signOut()}>
+                    <LogOut /> Log out
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <SheetClose asChild>
+                    <Button asChild size="lg">
+                      <Link to="/register">Create account</Link>
+                    </Button>
+                  </SheetClose>
+                  <SheetClose asChild>
+                    <Button asChild size="lg" variant="outline">
+                      <Link to="/login">Sign in</Link>
+                    </Button>
+                  </SheetClose>
+                </>
+              )}
             </nav>
             <div className="flex items-center justify-between border-t px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <span className="text-sm text-muted-foreground">Theme</span>
