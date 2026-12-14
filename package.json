@@ -13,6 +13,7 @@
     "server:migrate": "cd server && uv run alembic upgrade head",
     "client:dev": "npm --prefix client run dev",
     "client:build": "npm --prefix client run build",
-    "client:test": "npm --prefix client test"
+    "client:test": "npm --prefix client test",
+    "seed:demo": "cd server && uv run python -m app.scripts.seed_demo"
   }
 }
