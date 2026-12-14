@@ -46,8 +46,8 @@ function Entry({ e }: { e: AuditEntry }) {
               {changes.map(([k, c]) => (
                 <tr key={k} className="align-top">
                   <th scope="row" className="py-1 pr-3 font-medium">{FIELD[k] ?? k.replace(/_/g, ' ')}</th>
-                  <td className="num break-all py-1 pr-3"><span className="rounded px-1.5 py-0.5" style={{ background: 'var(--st-rejected-bg)', color: 'var(--st-rejected-fg)' }}><span className="sr-only">Before: </span>{show(c.before)}</span></td>
-                  <td className="num break-all py-1"><span className="rounded px-1.5 py-0.5" style={{ background: 'var(--st-approved-bg)', color: 'var(--st-approved-fg)' }}><span className="sr-only">After: </span>{show(c.after)}</span></td>
+                  <td className="num whitespace-normal break-all py-1 pr-3"><span className="rounded px-1.5 py-0.5" style={{ background: 'var(--st-rejected-bg)', color: 'var(--st-rejected-fg)' }}><span className="sr-only">Before: </span>{show(c.before)}</span></td>
+                  <td className="num whitespace-normal break-all py-1"><span className="rounded px-1.5 py-0.5" style={{ background: 'var(--st-approved-bg)', color: 'var(--st-approved-fg)' }}><span className="sr-only">After: </span>{show(c.after)}</span></td>
                 </tr>
               ))}
             </tbody>

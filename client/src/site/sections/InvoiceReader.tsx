@@ -25,7 +25,7 @@ function Fill({ i, filled, children, className = '' }: { i: number; filled: numb
       <m.span
         className="inline-block"
         initial={false}
-        animate={on ? { clipPath: 'inset(0 0% 0 0)', opacity: 1 } : { clipPath: 'inset(0 100% 0 0)', opacity: 0 }}
+        animate={{ clipPath: on ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)' }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       >
         {children}
@@ -155,19 +155,13 @@ export function InvoiceReader() {
       <div className="flex items-end justify-between gap-3 border-t bg-muted/50 px-5 py-4">
         <ul className="space-y-1.5 text-sm" aria-label="Validation checks">
           {CHECKS.map((c, k) => (
-            <m.li
-              key={c}
-              initial={false}
-              animate={{ opacity: done ? 1 : 0.4 }}
-              transition={{ duration: 0.4, delay: done ? k * 0.2 : 0 }}
-              className="flex items-start gap-2"
-            >
-              <CircleCheck className={`mt-0.5 size-4 shrink-0 ${done ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden="true" />
+            <li key={c} className="flex items-start gap-2">
+              <CircleCheck className={`mt-0.5 size-4 shrink-0 transition-colors duration-300 ${done ? 'text-primary' : 'text-muted-foreground/50'}`} style={{ transitionDelay: done ? `${k * 200}ms` : '0ms' }} aria-hidden="true" />
               {c}
-            </m.li>
+            </li>
           ))}
         </ul>
-        <Button variant="ghost" size="sm" onClick={() => setRun((n) => n + 1)} aria-label="Read this invoice again">
+        <Button variant="ghost" size="sm" onClick={() => setRun((n) => n + 1)} aria-label="Replay the invoice reading">
           <RotateCcw /> Replay
         </Button>
       </div>

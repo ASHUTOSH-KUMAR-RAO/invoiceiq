@@ -5,7 +5,7 @@ import { InvoiceReader } from './InvoiceReader'
 export function Hero() {
   return (
     <section className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-12 px-5 pt-10 md:px-8 md:pt-16 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:items-start lg:gap-14">
-      <div>
+      <div className="lg:sticky lg:top-24">
         <h1 className="text-[2.5rem] font-semibold leading-[1.04] sm:text-6xl lg:text-[3.75rem]">
           Invoices read, GST-checked and approved, then straight into Tally.
         </h1>

@@ -2,6 +2,7 @@ import { MotionConfig } from 'framer-motion'
 import { ArrowRight, BarChart3, FileText, UploadCloud } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Onboarding } from '@/components/dashboard/Onboarding'
 import { ActionList, AiQuality, Card, ChartSkeleton, Cycles, Empty, Funnel, Insights, KpiRow, RangePicker, Vendors } from '@/components/dashboard/Panels'
 import { DeleteDialog, DocRow, ListSkeleton, useCanDelete } from '@/components/documents/DocumentList'
 import { ErrorBox } from '@/components/layout/Page'
@@ -69,6 +70,8 @@ export default function Dashboard() {
   const reviewer = role === 'ADMIN' || role === 'APPROVER'
   const items = recent.data?.pages[0]?.items ?? []
   const data = ov.data
+  // Truly new: the first page of documents came back empty (not just empty for the selected range).
+  const firstRun = recent.isSuccess && items.length === 0 && !recent.hasNextPage
   const nothing = useMemo(() => !!data && data.totals.processed === 0 && data.totals.pending_count === 0 && data.totals.overdue_count === 0, [data])
   if (!me || !role) return null
   const org = me.active_organization
@@ -97,6 +100,8 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {firstRun && <Onboarding role={role} />}
+
         <div className="mt-10">
           <RangePicker preset={preset} range={range} onChange={(p, r) => { setPreset(p); setRange(r) }} />
           {invalidRange && <p role="alert" className="mt-2 text-sm font-medium text-destructive">Pick a start date that is on or before the end date.</p>}
@@ -108,7 +113,7 @@ export default function Dashboard() {
           ) : <KpiRow t={ov.data.totals} />}
         </div>
 
-        {data && nothing && (
+        {data && nothing && !firstRun && (
           <div className="sheet mt-6 px-6 py-10 text-center">
             <p className="font-display text-xl font-semibold">No numbers yet</p>
             <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Upload and approve invoices and this page fills in: spend, vendors, cash flow and how well extraction is doing.</p>

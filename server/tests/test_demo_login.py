@@ -7,7 +7,10 @@ from app.scripts import seed_demo
 from tests.conftest import signup
 
 
-async def test_demo_login_is_off_by_default(client: AsyncClient) -> None:
+async def test_demo_login_is_off_unless_enabled(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "demo_login_enabled", False)
     await seed_demo.seed()
     r = await client.post("/api/auth/demo-login")
     assert r.status_code == 404 and r.json()["error"]["code"] == "demo_unavailable"

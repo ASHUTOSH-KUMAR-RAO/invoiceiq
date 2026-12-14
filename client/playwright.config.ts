@@ -5,6 +5,8 @@ export default defineConfig({
   testDir: 'e2e',
   workers: 1,
   timeout: 120_000,
+  // Failing requests are retried twice with backoff (about 3 s) before an error state shows.
+  expect: { timeout: 15_000 },
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:5173',

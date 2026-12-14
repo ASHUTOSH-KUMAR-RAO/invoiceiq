@@ -36,7 +36,7 @@ export function SiteNav() {
     }
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close(true)
     const onHash = () => close()
-    const wide = matchMedia('(min-width: 768px)')
+    const wide = matchMedia('(min-width: 1024px)')
     const onWide = () => wide.matches && close()
     addEventListener('keydown', onKey)
     addEventListener('hashchange', onHash)
@@ -61,14 +61,14 @@ export function SiteNav() {
     <header className={cn('sticky top-0 z-50 border-b transition-colors duration-200', scrolled || open ? 'border-border bg-background/90 backdrop-blur-md' : 'border-transparent', open && 'bg-background')}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
         <Logo />
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {LINKS.map((l) => (
             <Button key={l.href} variant="ghost" asChild>
               <a href={l.href}>{l.label}</a>
             </Button>
           ))}
         </nav>
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           <SignInButton size="default" />
           <DemoButton size="default" />
         </div>
@@ -76,7 +76,7 @@ export function SiteNav() {
           ref={button}
           variant="ghost"
           size="icon"
-          className="md:hidden"
+          className="lg:hidden"
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
           aria-controls="site-menu"
@@ -93,7 +93,7 @@ export function SiteNav() {
         id="site-menu"
         ref={panel}
         hidden={!open}
-        className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto border-t bg-background px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 md:hidden"
+        className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto border-t bg-background px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 lg:hidden"
       >
         <nav aria-label="Main" className="flex flex-col">
           {LINKS.map((l) => (

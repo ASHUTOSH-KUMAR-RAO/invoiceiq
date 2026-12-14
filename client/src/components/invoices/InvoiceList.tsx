@@ -23,8 +23,8 @@ export function InvoiceRow({ inv }: { inv: InvoiceSummary }) {
   const issues = inv.errors_open + inv.warnings_open
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 md:px-5">
-      <Thumb doc={inv} className="h-20 w-16" />
-      <div className="min-w-0 flex-1 basis-56">
+      <Thumb doc={inv} className="h-14 w-11 md:h-20 md:w-16" />
+      <div className="min-w-0 flex-1 basis-40 md:basis-56">
         <Link to={`/invoices/${inv.id}`} className="block truncate font-medium underline-offset-4 hover:underline">
           {inv.vendor_name ?? inv.filename}
         </Link>
@@ -52,8 +52,8 @@ export function InvoiceRow({ inv }: { inv: InvoiceSummary }) {
         {inv.status === 'EXTRACTING' && <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">{inv.stage ?? 'Extracting fields'}…</p>}
         {inv.status === 'FAILED' && <p className="mt-1 text-sm font-medium text-destructive">{inv.error_message}</p>}
       </div>
-      <p className="num w-32 text-right text-base font-semibold">{formatRupees(inv.total)}</p>
-      <div className="flex min-w-40 flex-col items-end gap-1.5">
+      <p className="num basis-full text-base font-semibold md:basis-auto md:w-32 md:text-right">{formatRupees(inv.total)}</p>
+      <div className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5 md:min-w-40 md:basis-auto md:flex-col md:items-end">
         <InvoiceStatusBadge status={inv.status} />
         <DueChip inv={inv} />
         {inv.status === 'PENDING_APPROVAL' ? (

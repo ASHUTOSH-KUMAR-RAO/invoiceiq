@@ -66,3 +66,7 @@ Every response is `{ success, message, data, error }`. Errors carry `error: { co
 
 ## Design system
 Ledger paper (ruled lines, double red margin, grain) on cream / deep green-black. Emerald accent only for primary actions, focus rings and Approved/Paid. Fraunces (headings), Inter (body), JetBrains Mono with tabular numerals for all figures. Status marks always pair colour with an icon and a label.
+
+## Phase 7A: landing page
+
+Public landing, security, privacy and terms pages ship as a separate, prerendered bundle with a one-click demo sign-in, SEO tags, self-hosted fonts and a Lighthouse-checked mobile score. See [docs/phase7a.md](docs/phase7a.md).

@@ -66,7 +66,7 @@ test('Phase 6 pages and states: axe + overflow, 4 widths x 2 themes', async ({ b
       await page.unroute(/\/api\/analytics\/overview/)
 
       await fresh.goto('/dashboard')
-      await expect(fresh.getByText('No numbers yet')).toBeVisible()
+      await expect(fresh.getByRole('heading', { name: 'Start with one invoice' })).toBeVisible()
       await clean(fresh, `dashboard empty ${at}`)
       await up.goto('/dashboard')
       await expect(up.getByRole('list', { name: 'Key figures' })).toBeVisible()
