@@ -138,27 +138,22 @@ async def detail(session: AsyncSession, inv: Invoice) -> InvoiceDetailOut:
 
 
 # ───────────────────────── list ─────────────────────────
-async def list_invoices(
-    session: AsyncSession,
+def filtered(
+    stmt: Any,
     org_id: uuid.UUID,
     *,
-    limit: int,
-    cursor: str | None,
-    status: InvoiceStatus | None,
-    vendor_id: uuid.UUID | None,
-    date_from: date | None,
-    date_to: date | None,
-    min_amount: Decimal | None,
-    max_amount: Decimal | None,
-    q: str | None,
+    status: InvoiceStatus | None = None,
+    vendor_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    min_amount: Decimal | None = None,
+    max_amount: Decimal | None = None,
+    q: str | None = None,
     due: Literal["overdue", "soon"] | None = None,
-    sort: Literal["created", "due"] = "created",
-) -> tuple[list[Invoice], str | None]:
-    limit = max(1, min(limit, PAGE_SIZE_MAX))
-    stmt = (
-        select(Invoice)
-        .join(Document, Document.id == Invoice.id)
-        .where(Invoice.organization_id == org_id, Document.deleted_at.is_(None))
+) -> Any:
+    """The invoice-list filters, shared by the list and the exports so both see the same rows."""
+    stmt = stmt.join(Document, Document.id == Invoice.id).where(
+        Invoice.organization_id == org_id, Document.deleted_at.is_(None)
     )
     if status:
         stmt = stmt.where(Invoice.status == status)
@@ -193,6 +188,38 @@ async def list_invoices(
                 today, today + timedelta(days=get_settings().due_soon_days)
             )
         )
+    return stmt
+
+
+async def list_invoices(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    *,
+    limit: int,
+    cursor: str | None,
+    status: InvoiceStatus | None,
+    vendor_id: uuid.UUID | None,
+    date_from: date | None,
+    date_to: date | None,
+    min_amount: Decimal | None,
+    max_amount: Decimal | None,
+    q: str | None,
+    due: Literal["overdue", "soon"] | None = None,
+    sort: Literal["created", "due"] = "created",
+) -> tuple[list[Invoice], str | None]:
+    limit = max(1, min(limit, PAGE_SIZE_MAX))
+    stmt = filtered(
+        select(Invoice),
+        org_id,
+        status=status,
+        vendor_id=vendor_id,
+        date_from=date_from,
+        date_to=date_to,
+        min_amount=min_amount,
+        max_amount=max_amount,
+        q=q,
+        due=due,
+    )
     if sort == "due":
         return await _page_by_due(session, stmt, limit, cursor)
     if cursor:

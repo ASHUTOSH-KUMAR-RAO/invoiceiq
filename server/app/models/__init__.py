@@ -16,6 +16,7 @@ from app.models.invoice import (
 from app.models.membership import Membership, Role
 from app.models.organization import Organization
 from app.models.refresh_token import RefreshToken
+from app.models.reporting import SavedView, TallySettings
 from app.models.user import User
 from app.models.workflow import (
     ApprovalRule,
@@ -53,5 +54,7 @@ __all__ = [
     "Organization",
     "RefreshToken",
     "Role",
+    "SavedView",
+    "TallySettings",
     "User",
 ]
