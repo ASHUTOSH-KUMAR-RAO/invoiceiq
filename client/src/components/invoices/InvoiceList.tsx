@@ -3,6 +3,7 @@ import { ArrowUpDown, FileSearch, Inbox, Loader2, RotateCcw, Search, SlidersHori
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Thumb } from '@/components/documents/DocumentList'
+import { ExportMenu, SavedViews } from '@/components/invoices/ListTools'
 import { DueChip, FallbackHint, InvoiceStatusBadge, SourceChip } from '@/components/invoices/status'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -86,7 +87,7 @@ function Skeletons() {
 }
 
 export function InvoiceList({ initialStatus = 'ALL' }: { initialStatus?: InvoiceStatus | 'ALL' }) {
-  const { me } = useAuth()
+  const { me, role } = useAuth()
   const orgId = me?.active_organization.id
   const connected = useLiveConnected()
   const [f, setF] = useState<InvoiceFilters>({ ...NO_FILTERS, status: initialStatus })
@@ -119,7 +120,12 @@ export function InvoiceList({ initialStatus = 'ALL' }: { initialStatus?: Invoice
         </div>
       </div>
 
-      <div role="group" aria-label="Filter by status" className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <SavedViews f={f} onApply={(p) => { setF((x) => ({ ...NO_FILTERS, ...x, ...p })); setSearch(p.q ?? '') }} />
+        {(role === 'ADMIN' || role === 'APPROVER') && <ExportMenu f={f} />}
+      </div>
+
+      <div role="group" aria-label="Filter by status" className="mt-3 flex flex-wrap gap-2">
         {STATUSES.map((s) => (
           <button
             key={s}

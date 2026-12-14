@@ -21,6 +21,7 @@ const Vendors = lazy(() => import('@/pages/Vendors'))
 const VendorDetail = lazy(() => import('@/pages/VendorDetail'))
 const Notifications = lazy(() => import('@/pages/Notifications'))
 const Settings = lazy(() => import('@/pages/Settings'))
+const Reports = lazy(() => import('@/pages/Reports'))
 const Audit = lazy(() => import('@/pages/Audit'))
 const Team = lazy(() => import('@/pages/Team'))
 const Login = lazy(() => import('@/pages/auth/Login'))
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
           { path: '/vendors/:id', element: <VendorDetail /> },
           { path: '/notifications', element: <Notifications /> },
           { path: '/settings', element: <Settings /> },
+          { path: '/reports', element: <Reports /> },
           { path: '/audit', element: <Audit /> },
         ],
       },

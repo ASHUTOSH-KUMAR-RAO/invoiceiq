@@ -1,19 +1,59 @@
 import { MotionConfig } from 'framer-motion'
-import { ArrowRight, BadgeCheck, Banknote, CheckCircle2, Clock, PauseCircle, ScanSearch, UploadCloud, XCircle } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowRight, BarChart3, FileText, UploadCloud } from 'lucide-react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ActionList, AiQuality, Card, ChartSkeleton, Cycles, Empty, Funnel, Insights, KpiRow, RangePicker, Vendors } from '@/components/dashboard/Panels'
 import { DeleteDialog, DocRow, ListSkeleton, useCanDelete } from '@/components/documents/DocumentList'
+import { ErrorBox } from '@/components/layout/Page'
 import { Button } from '@/components/ui/button'
 import { RoleBadge } from '@/components/ui/role-badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { errorText, useDocuments, type Doc } from '@/lib/documents'
-import { useSummary } from '@/lib/invoices'
-import { ROLE_INFO } from '@/lib/types'
+import { NO_FILTERS, useInvoices } from '@/lib/invoices'
+import { presetRange, useOverview, type Preset, type Range } from '@/lib/reports'
+import { canApproveRole, useInbox } from '@/lib/workflow'
 import { useAuth } from '@/providers/auth'
 import { useLiveConnected } from '@/providers/live'
+
+// The SVG charts are their own chunk: the numbers render first, the charts follow.
+const SpendChart = lazy(() => import('@/components/dashboard/Charts').then((m) => ({ default: m.SpendChart })))
+const UpcomingChart = lazy(() => import('@/components/dashboard/Charts').then((m) => ({ default: m.UpcomingChart })))
 
 const greeting = () => {
   const h = new Date().getHours()
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+function KpiSkeleton() {
+  return (
+    <div role="status" aria-label="Loading key figures" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {Array.from({ length: 5 }, (_, i) => (
+        <Skeleton key={i} className="h-32 w-full" />
+      ))}
+    </div>
+  )
+}
+
+function NeedsAction() {
+  const { me, role } = useAuth()
+  const org = me?.active_organization.id
+  const inbox = useInbox(canApproveRole(role) ? org : undefined)
+  const overdue = useInvoices(org, { ...NO_FILTERS, due: 'overdue', sort: 'due' }, { limit: 5 })
+  const late = overdue.data?.pages[0]?.items ?? []
+  return (
+    <Card id="action-h" title="Needs your action" lead="What is waiting on you right now, whatever date range is selected.">
+      <div className="grid gap-8 md:grid-cols-2">
+        {canApproveRole(role) && (
+          inbox.isPending ? <Skeleton className="h-24 w-full" /> : inbox.isError ? <ErrorBox title="We couldn’t load your approvals." onRetry={() => void inbox.refetch()} /> : (
+            <ActionList title={`My approvals (${inbox.data.items.length})`} items={inbox.data.items} empty="Nothing is waiting for your approval." to="/approvals" />
+          )
+        )}
+        {overdue.isPending ? <Skeleton className="h-24 w-full" /> : overdue.isError ? <ErrorBox title="We couldn’t load overdue invoices." onRetry={() => void overdue.refetch()} /> : (
+          <ActionList title="Overdue" items={late} empty="No overdue invoices." to="/invoices?status=APPROVED" />
+        )}
+      </div>
+    </Card>
+  )
 }
 
 export default function Dashboard() {
@@ -21,103 +61,99 @@ export default function Dashboard() {
   const connected = useLiveConnected()
   const canDelete = useCanDelete()
   const [deleting, setDeleting] = useState<Doc | null>(null)
-  const recent = useDocuments(me?.active_organization.id, { status: 'ALL', q: '' }, { limit: 5, poll: !connected })
-  const summary = useSummary(me?.active_organization.id, !connected)
+  const [preset, setPreset] = useState<Preset>('3-months')
+  const [range, setRange] = useState<Range>(() => presetRange('3-months'))
+  const orgId = me?.active_organization.id
+  const recent = useDocuments(orgId, { status: 'ALL', q: '' }, { limit: 5, poll: !connected })
+  const ov = useOverview(orgId, range)
+  const reviewer = role === 'ADMIN' || role === 'APPROVER'
+  const items = recent.data?.pages[0]?.items ?? []
+  const data = ov.data
+  const nothing = useMemo(() => !!data && data.totals.processed === 0 && data.totals.pending_count === 0 && data.totals.overdue_count === 0, [data])
   if (!me || !role) return null
   const org = me.active_organization
-  const items = recent.data?.pages[0]?.items ?? []
+  const invalidRange = !range.from || !range.to || range.from > range.to
+
   return (
     <MotionConfig reducedMotion="never">
       <section className="mx-auto max-w-6xl px-5 pb-20 pt-12 md:px-8 md:pt-16">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <h1 className="text-4xl font-semibold md:text-5xl">
-              {greeting()}, {me.user.name.split(' ')[0]}
-            </h1>
+            <h1 className="text-4xl font-semibold md:text-5xl">{greeting()}, {me.user.name.split(' ')[0]}</h1>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <p className="text-lg text-muted-foreground">{org.name}</p>
               <RoleBadge role={role} />
             </div>
           </div>
-          <Button asChild size="lg" className="w-full sm:w-auto">
-            <Link to="/invoices">
-              <UploadCloud /> Upload invoices
-            </Link>
-          </Button>
-        </div>
-
-        <ul aria-label="Invoices by status" className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {([
-            { key: 'NEEDS_REVIEW', label: 'Needs review', hint: 'Fields to check before approval', icon: ScanSearch, token: 'pending' },
-            { key: 'READY_FOR_APPROVAL', label: 'Ready for approval', hint: 'Checked and clean', icon: CheckCircle2, token: 'approved' },
-            { key: 'PENDING_APPROVAL', label: 'Pending approval', hint: 'Waiting for an approver', icon: Clock, token: 'review' },
-            { key: 'APPROVED', label: 'Approved', hint: 'Ready to be paid', icon: BadgeCheck, token: 'approved' },
-            { key: 'ON_HOLD', label: 'On hold', hint: 'Paused until released', icon: PauseCircle, token: 'duplicate' },
-            { key: 'REJECTED', label: 'Rejected', hint: 'Needs fixing', icon: XCircle, token: 'rejected' },
-            { key: 'PAID', label: 'Paid', hint: 'Done', icon: Banknote, token: 'paid' },
-          ] as const).map(({ key, label, hint, icon: Icon, token }) => (
-            <li key={key}>
-            <Link to={`/invoices?status=${key}`} className="sheet group flex items-center gap-4 p-5 transition-shadow hover:shadow-md">
-              <span className="grid size-12 shrink-0 place-items-center rounded-full" style={{ background: `var(--st-${token}-bg)`, color: `var(--st-${token}-fg)` }}>
-                <Icon className="size-6" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <span className="block text-sm font-medium text-muted-foreground">{label}</span>
-                <strong className="num block text-3xl font-semibold">{summary.isError ? '—' : (summary.data?.counts[key] ?? '…')}</strong>
-                <span className="block text-xs text-muted-foreground">{hint}</span>
-              </div>
-              <ArrowRight className="ml-auto size-5 text-muted-foreground transition-transform group-hover:translate-x-1" aria-hidden="true" />
-            </Link>
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
-          <div className="sheet overflow-hidden">
-            <div className="flex items-center justify-between border-b px-5 py-4">
-              <h2 className="text-xl font-semibold">Recent documents</h2>
-              <Button asChild variant="link" className="px-0">
-                <Link to="/invoices">
-                  View all <ArrowRight />
-                </Link>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            {reviewer && (
+              <Button asChild size="lg" variant="outline" className="flex-1 sm:flex-none">
+                <Link to="/reports"><BarChart3 /> GST report</Link>
               </Button>
-            </div>
-            {recent.isPending ? (
-              <ListSkeleton rows={3} />
-            ) : recent.isError ? (
-              <div role="alert" className="p-6 text-center">
-                <p className="font-medium">We couldn’t load recent documents.</p>
-                <p className="mt-1 text-sm text-muted-foreground">{errorText(recent.error)}</p>
-                <Button className="mt-4" variant="outline" onClick={() => void recent.refetch()}>
-                  Try again
-                </Button>
-              </div>
-            ) : items.length === 0 ? (
-              <div className="px-6 py-12 text-center">
-                <p className="font-display text-xl font-semibold">No invoices yet</p>
-                <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">Upload your first invoice and it will appear here while it’s being read.</p>
-                <Button asChild className="mt-5">
-                  <Link to="/invoices">Upload your first invoice</Link>
-                </Button>
-              </div>
-            ) : (
-              <ul className="divide-y">
-                {items.map((d) => (
-                  <DocRow key={d.id} doc={d} canDelete={canDelete(d)} onDelete={setDeleting} />
-                ))}
-              </ul>
             )}
-          </div>
-
-          <div className="sheet p-6">
-            <h2 className="text-xl font-semibold">Your role here</h2>
-            <p className="mt-2 text-muted-foreground">{ROLE_INFO[role].blurb}</p>
-            <Button asChild variant="outline" className="mt-5">
-              <Link to="/team">
-                See your team <ArrowRight />
-              </Link>
+            <Button asChild size="lg" className="flex-1 sm:flex-none">
+              <Link to="/invoices"><UploadCloud /> Upload invoices</Link>
             </Button>
           </div>
+        </div>
+
+        <div className="mt-10">
+          <RangePicker preset={preset} range={range} onChange={(p, r) => { setPreset(p); setRange(r) }} />
+          {invalidRange && <p role="alert" className="mt-2 text-sm font-medium text-destructive">Pick a start date that is on or before the end date.</p>}
+        </div>
+
+        <div className="mt-6">
+          {invalidRange ? null : ov.isPending ? <KpiSkeleton /> : ov.isError ? (
+            <div className="sheet"><ErrorBox title="We couldn’t load the dashboard numbers." detail={errorText(ov.error)} onRetry={() => void ov.refetch()} /></div>
+          ) : <KpiRow t={ov.data.totals} />}
+        </div>
+
+        {data && nothing && (
+          <div className="sheet mt-6 px-6 py-10 text-center">
+            <p className="font-display text-xl font-semibold">No numbers yet</p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Upload and approve invoices and this page fills in: spend, vendors, cash flow and how well extraction is doing.</p>
+            <Button asChild className="mt-5"><Link to="/invoices">Upload your first invoice</Link></Button>
+          </div>
+        )}
+
+        {!invalidRange && !ov.isError && (
+          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <Card id="spend-h" title="Spend over time" lead="Approved and paid invoices by invoice month.">
+              {data ? <Suspense fallback={<ChartSkeleton />}><SpendChart data={data.spend_over_time} /></Suspense> : <ChartSkeleton />}
+            </Card>
+            <Card id="vendors-h" title="Top vendors" lead="By spend, top 10; the rest are grouped.">
+              {data ? <Vendors rows={data.top_vendors} /> : <Skeleton className="h-56 w-full" />}
+            </Card>
+            <Card id="funnel-h" title="Invoices by status" lead="Select a status to open those invoices.">
+              {data ? <Funnel rows={data.funnel} /> : <Skeleton className="h-56 w-full" />}
+            </Card>
+            <Card id="upcoming-h" title="Payments due in 30 days" lead="Cash-flow planning: unpaid invoices by the week they fall due.">
+              {data ? <Suspense fallback={<ChartSkeleton />}><UpcomingChart data={data.upcoming} /></Suspense> : <ChartSkeleton />}
+            </Card>
+            <Card id="cycle-h" title="Approval cycle time" lead="How long invoices wait, from submission to approval to payment.">
+              {data ? <Cycles approval={data.approval_cycle} pay={data.time_to_pay} /> : <Skeleton className="h-40 w-full" />}
+            </Card>
+            <Card id="ai-h" title="AI quality" lead="How much of what was read needed no human fix.">
+              {data ? <AiQuality q={data.ai_quality} /> : <Skeleton className="h-40 w-full" />}
+            </Card>
+            <Card id="issues-h" title="Validation insights" className="lg:col-span-2" lead="Most common GST and arithmetic issues, and duplicates stopped.">
+              {data ? <Insights issues={data.issues} dup={data.duplicates} /> : <Skeleton className="h-40 w-full" />}
+            </Card>
+          </div>
+        )}
+
+        <div className="mt-6"><NeedsAction /></div>
+
+        <div className="sheet mt-6 overflow-hidden">
+          <div className="flex items-center justify-between border-b px-5 py-4">
+            <h2 className="flex items-center gap-2 text-xl font-semibold"><FileText className="size-5" aria-hidden="true" /> Recent documents</h2>
+            <Button asChild variant="link" className="px-0"><Link to="/invoices">View all <ArrowRight /></Link></Button>
+          </div>
+          {recent.isPending ? <ListSkeleton rows={3} /> : recent.isError ? (
+            <ErrorBox title="We couldn’t load recent documents." detail={errorText(recent.error)} onRetry={() => void recent.refetch()} />
+          ) : items.length === 0 ? <Empty>No documents yet.</Empty> : (
+            <ul className="divide-y">{items.map((d) => <DocRow key={d.id} doc={d} canDelete={canDelete(d)} onDelete={setDeleting} />)}</ul>
+          )}
         </div>
         <DeleteDialog doc={deleting} onClose={() => setDeleting(null)} />
       </section>

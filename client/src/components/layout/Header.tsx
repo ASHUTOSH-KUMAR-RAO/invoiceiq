@@ -1,4 +1,4 @@
-import { Bell, Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ScrollText, Settings, Users } from 'lucide-react'
+import { BarChart3, Bell, Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ScrollText, Settings, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '@/components/ui/avatar'
@@ -108,6 +108,7 @@ export function Header() {
                   {([
                     ['/approvals', ClipboardCheck, 'Approvals', role === 'ADMIN' || role === 'APPROVER'],
                     ['/vendors', Building2, 'Vendors', true],
+                    ['/reports', BarChart3, 'GST report', role === 'ADMIN' || role === 'APPROVER'],
                     ['/notifications', Bell, 'Notifications', true],
                     ['/settings', Settings, 'Settings', true],
                     ['/audit', ScrollText, 'Audit log', role === 'ADMIN'],

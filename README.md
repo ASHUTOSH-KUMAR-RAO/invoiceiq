@@ -1,6 +1,6 @@
 # InvoiceIQ
 
-AI invoice processing for accounts payable: upload invoice PDFs or photos, extract and validate the data, run approvals. **Phase 3: upload + OCR pipeline** (on top of Phase 2 auth/workspaces/roles and the Phase 1 "Ledger" design system). See [docs/phase3.md](docs/phase3.md).
+AI invoice processing for accounts payable: upload invoice PDFs or photos, extract and validate the data, run approvals, and see spend, GST input credit and exports (Excel, Tally). **Phase 6: analytics dashboard, GST report and exports** (see [docs/phase6.md](docs/phase6.md)); earlier: [docs/phase3.md](docs/phase3.md) uploads and OCR.
 
 | Invoices | Word boxes on a page |
 |---|---|

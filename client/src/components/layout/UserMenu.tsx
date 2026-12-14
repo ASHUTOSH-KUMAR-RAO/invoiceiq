@@ -1,4 +1,4 @@
-import { Bell, Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, ScrollText, Settings, Users } from 'lucide-react'
+import { Bell, Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, ScrollText, Settings, Users, BarChart3 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
@@ -48,6 +48,11 @@ export function UserMenu() {
         <DropdownMenuItem asChild>
           <Link to="/vendors"><Building2 /> Vendors</Link>
         </DropdownMenuItem>
+        {(role === 'ADMIN' || role === 'APPROVER') && (
+          <DropdownMenuItem asChild>
+            <Link to="/reports"><BarChart3 /> GST report</Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild>
           <Link to="/notifications"><Bell /> Notifications</Link>
         </DropdownMenuItem>
