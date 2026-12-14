@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     due_soon_days: int = 7
     overdue_check_seconds: int = 900
 
+    # Phase 7: one-click sign-in as the demo admin (needs the workspace from `npm run seed:demo`).
+    demo_login_enabled: bool = False
+
     @field_validator("database_url", "direct_url")
     @classmethod
     def _normalize_db(cls, v: str | None) -> str | None:

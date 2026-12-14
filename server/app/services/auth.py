@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.demo import DEMO_ADMIN_EMAIL, DEMO_ORG_SLUG
 from app.core.errors import AppError
 from app.core.security import (
     DUMMY_HASH,
@@ -89,6 +90,34 @@ async def register(
     session.add(Membership(user_id=user.id, organization_id=org.id, role=Role.ADMIN))
     await session.flush()
     return await start_session(session, user, org.id)
+
+
+DEMO_UNAVAILABLE = AppError(
+    "The demo isn't set up on this server yet. You can still create an account.",
+    status_code=404,
+    code="demo_unavailable",
+)
+
+
+async def demo_login(session: AsyncSession) -> tuple[SessionOut, str]:
+    """Signs in as the demo admin with no password, so none ever ships to the browser. It only
+    works when DEMO_LOGIN_ENABLED is on and the seeded demo workspace exists, and it can only
+    ever become that one account in that one workspace."""
+    if not get_settings().demo_login_enabled:
+        raise DEMO_UNAVAILABLE
+    user = await session.scalar(select(User).where(User.email == DEMO_ADMIN_EMAIL))
+    org_id = (
+        await session.scalar(
+            select(Organization.id)
+            .join(Membership, Membership.organization_id == Organization.id)
+            .where(Membership.user_id == user.id, Organization.slug == DEMO_ORG_SLUG)
+        )
+        if user
+        else None
+    )
+    if user is None or org_id is None:
+        raise DEMO_UNAVAILABLE
+    return await start_session(session, user, org_id)
 
 
 async def first_org_id(session: AsyncSession, user_id: uuid.UUID) -> uuid.UUID | None:

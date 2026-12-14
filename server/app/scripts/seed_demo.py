@@ -18,6 +18,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.demo import DEMO_ADMIN_EMAIL, DEMO_ORG_SLUG
 from app.core.security import hash_password
 from app.db.session import _sessionmaker, dispose_engine
 from app.models import (
@@ -43,10 +44,10 @@ from app.services.invoices.gst import checksum_char
 from app.services.invoices.review import today_ist
 
 S = InvoiceStatus
-ORG_SLUG = "demo-traders"
+ORG_SLUG = DEMO_ORG_SLUG
 PASSWORD = "DemoPass#2026"
 PEOPLE = [
-    ("Meera Iyer", "demo-admin@invoiceiq.demo", Role.ADMIN),
+    ("Meera Iyer", DEMO_ADMIN_EMAIL, Role.ADMIN),
     ("Arjun Mehta", "demo-approver@invoiceiq.demo", Role.APPROVER),
     ("Kavya Nair", "demo-uploader@invoiceiq.demo", Role.UPLOADER),
 ]

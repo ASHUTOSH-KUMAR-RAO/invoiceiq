@@ -66,6 +66,14 @@ async def login(
     return _session_response(response, result, "Signed in.")
 
 
+@router.post("/demo-login")
+@limiter.limit(LOGIN_LIMIT)
+async def demo_login(
+    request: Request, response: Response, session: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    return _session_response(response, await service.demo_login(session), "Signed in to the demo.")
+
+
 @router.post("/refresh", dependencies=[Depends(require_trusted_origin)])
 @limiter.limit(REFRESH_LIMIT)
 async def refresh(
