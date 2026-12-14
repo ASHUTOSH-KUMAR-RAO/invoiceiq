@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { PageSkeleton, ProtectedRoute, PublicRoute } from '@/components/auth/guards'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -11,7 +11,6 @@ import { LiveProvider } from '@/providers/live'
 import { QueryProvider } from '@/providers/query'
 import { ThemeProvider } from '@/providers/theme'
 
-const Home = lazy(() => import('@/pages/Home'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const Invoices = lazy(() => import('@/pages/Invoices'))
@@ -45,7 +44,8 @@ const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { index: true, element: <Home /> },
+      // The landing page is a separate bundle (src/site); this only catches in-app links to "/".
+      { index: true, element: <Navigate to="/dashboard" replace /> },
       {
         element: <ProtectedRoute />,
         children: [

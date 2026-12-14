@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 
 export default function NotFound() {
@@ -10,7 +9,7 @@ export default function NotFound() {
         The page you tried to open isn't in the books. Check the address, or head back to the start.
       </p>
       <Button asChild size="lg">
-        <Link to="/">Back to home</Link>
+        <a href="/">Back to home</a>
       </Button>
     </section>
   )

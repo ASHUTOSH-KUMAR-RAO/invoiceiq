@@ -1,5 +1,3 @@
-import { Link } from 'react-router-dom'
-
 export function LogoMark({ className = 'size-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
@@ -10,11 +8,12 @@ export function LogoMark({ className = 'size-8' }: { className?: string }) {
   )
 }
 
+/** Landing-page logo. Plain link (no router) so the public bundle stays small; the app uses AppLogo. */
 export function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2.5" aria-label="InvoiceIQ home">
+    <a href="/" className="flex items-center gap-2.5" aria-label="InvoiceIQ home">
       <LogoMark />
       <span className="font-display text-xl font-semibold tracking-tight">InvoiceIQ</span>
-    </Link>
+    </a>
   )
 }

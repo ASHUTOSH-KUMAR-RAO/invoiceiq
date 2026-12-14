@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/providers/auth'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Logo } from './Logo'
+import { AppLogo } from './AppLogo'
 import { NotificationBell } from './NotificationBell'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu, useSignOut } from './UserMenu'
@@ -35,7 +35,7 @@ export function Header() {
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
-        <Logo />
+        <AppLogo to={signedIn ? '/dashboard' : '/login'} />
         <div className="hidden items-center gap-1 md:flex">
           {signedIn && (
             <>

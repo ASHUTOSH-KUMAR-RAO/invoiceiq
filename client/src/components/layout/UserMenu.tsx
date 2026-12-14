@@ -11,7 +11,7 @@ export function useSignOut() {
   const navigate = useNavigate()
   return async () => {
     await logout()
-    navigate('/', { replace: true })
+    navigate('/login', { replace: true })
     toast.success('Signed out')
   }
 }

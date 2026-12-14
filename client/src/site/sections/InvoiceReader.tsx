@@ -1,7 +1,6 @@
-import { gsap } from 'gsap'
-import { motion, useReducedMotion } from 'framer-motion'
+import { m, useInView, useReducedMotion } from 'framer-motion'
 import { CircleCheck, FileText, RotateCcw } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/badge'
 import { formatAmount } from '@/lib/format'
@@ -15,85 +14,96 @@ const SUBTOTAL = ITEMS.reduce((s, i) => s + i.qty * i.rate, 0) // 17,300
 const GST = SUBTOTAL * 0.09 // 1,557 each for CGST and SGST
 const TOTAL = SUBTOTAL + GST * 2 // 20,414
 const FIELD_COUNT = 11
-const CHECKS = ['GSTIN format is valid', `Line items add up to ₹${formatAmount(SUBTOTAL)}`, 'No duplicate invoice found']
+const CHECKS = ['GSTIN check digit is valid', 'Same state (27), so CGST + SGST apply', `Line items add up to ₹${formatAmount(SUBTOTAL)}`, 'No duplicate invoice found']
 
 /** Value slot: a ruled dash until its turn, then the value is wiped in like ink. */
 function Fill({ i, filled, children, className = '' }: { i: number; filled: number; children: ReactNode; className?: string }) {
-  const reduced = useReducedMotion()
   const on = filled > i
   return (
     <span className={`relative inline-block min-h-[1.5em] ${className}`}>
       <span aria-hidden="true" className={`absolute inset-x-0 bottom-1 border-b border-dashed border-input transition-opacity ${on ? 'opacity-0' : 'opacity-100'}`} />
-      <motion.span
+      <m.span
         className="inline-block"
         initial={false}
-        animate={on ? { clipPath: 'inset(0 0% 0 0)', opacity: 1, y: 0 } : { clipPath: 'inset(0 100% 0 0)', opacity: 0, y: reduced ? 0 : 4 }}
-        transition={{ duration: reduced ? 0.25 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+        animate={on ? { clipPath: 'inset(0 0% 0 0)', opacity: 1 } : { clipPath: 'inset(0 100% 0 0)', opacity: 0 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       >
         {children}
-      </motion.span>
+      </m.span>
     </span>
   )
 }
 
 const Label = ({ children }: { children: ReactNode }) => <dt className="text-xs text-muted-foreground">{children}</dt>
 
-export function InvoiceReader({ fileName, runKey }: { fileName: string; runKey: number }) {
+/** The hero moment: a scan line walks down an invoice and each field is inked in as it is read. */
+export function InvoiceReader() {
   const [filled, setFilled] = useState(0)
   const [done, setDone] = useState(false)
-  const [replay, setReplay] = useState(0)
+  const [lineY, setLineY] = useState<number | null>(null)
+  const [run, setRun] = useState(0)
   const reduced = useReducedMotion()
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const lineRef = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLElement>(null)
+  const inView = useInView(root, { once: true, amount: 0.25 })
   const rows = useRef<(HTMLElement | null)[]>([])
   const setRow = (i: number) => (el: HTMLElement | null) => {
     rows.current[i] = el
   }
 
+  const started = useRef(false)
+  const timers = useRef<number[]>([])
   const play = useCallback(() => {
-    const body = bodyRef.current
-    const line = lineRef.current
-    if (!body || !line) return () => {}
+    timers.current.forEach(clearTimeout)
+    timers.current = []
     setFilled(0)
     setDone(false)
-    const top = (el: HTMLElement | null) => (el ? el.offsetTop + el.offsetHeight / 2 : 0)
-    const tl = gsap.timeline({ delay: 0.6, onComplete: () => setDone(true) })
-    gsap.set(line, { y: top(rows.current[0]) - 24, opacity: 0 })
-    tl.to(line, { opacity: 1, duration: 0.25 })
+    setLineY(null)
+    // Reduced motion keeps the motion, just shorter and without the glow.
+    const step = reduced ? 220 : 340
+    const at = (ms: number, fn: () => void) => void timers.current.push(window.setTimeout(fn, ms))
+    const top = (i: number) => {
+      const el = rows.current[i]
+      return el ? el.offsetTop + el.offsetHeight / 2 : 0
+    }
     for (let i = 0; i < FIELD_COUNT; i++) {
-      tl.to(line, { y: top(rows.current[i]), duration: reduced ? 0.2 : 0.32, ease: 'power2.inOut' })
-        .call(() => setFilled(i + 1))
-        .to({}, { duration: reduced ? 0.18 : 0.26 })
+      at(500 + i * step, () => setLineY(top(i)))
+      at(500 + i * step + step * 0.55, () => setFilled(i + 1))
     }
-    tl.to(line, { opacity: 0, duration: 0.3 })
-    return () => {
-      tl.kill()
-    }
+    at(500 + FIELD_COUNT * step + 200, () => {
+      setLineY(null)
+      setDone(true)
+    })
   }, [reduced])
 
-  useLayoutEffect(() => play(), [play, runKey, replay])
-  useEffect(() => () => void gsap.killTweensOf(lineRef.current), [])
+  useEffect(() => {
+    if (!inView) return
+    started.current = true
+    play()
+    return () => timers.current.forEach(clearTimeout)
+  }, [inView, play, run])
 
   return (
-    <section id="reading" aria-label="Example of an invoice being read" className="sheet relative overflow-hidden">
+    <section ref={root} id="reading" aria-label="Example of an invoice being read" className="sheet relative overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="num truncate text-sm">{fileName}</span>
+          <span className="num truncate text-sm">sharma-office-supplies.pdf</span>
         </div>
         {done ? (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <StatusBadge status="pending" />
-          </motion.div>
+          <StatusBadge status="pending" />
         ) : (
-          <span className="text-xs text-muted-foreground" aria-live="polite">
-            Reading… {Math.round((filled / FIELD_COUNT) * 100)}%
+          <span className="num text-xs text-muted-foreground" role="status">
+            Reading {Math.round((filled / FIELD_COUNT) * 100)}%
           </span>
         )}
       </div>
 
-      <div ref={bodyRef} className="relative px-5 py-5">
-        <div ref={lineRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 bg-primary opacity-0 shadow-[0_0_10px_var(--primary)]" />
+      <div className="relative px-5 py-5">
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 bg-primary transition-[transform,opacity] ease-out ${reduced ? 'duration-200' : 'shadow-[0_0_10px_var(--primary)] duration-300'}`}
+          style={{ transform: `translateY(${lineY ?? 0}px)`, opacity: lineY == null ? 0 : 1 }}
+        />
 
         <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
           <div ref={setRow(0)} className="sm:col-span-2">
@@ -104,7 +114,7 @@ export function InvoiceReader({ fileName, runKey }: { fileName: string; runKey: 
           </div>
           <div ref={setRow(1)}>
             <Label>GSTIN</Label>
-            <dd className="num text-sm"><Fill i={1} filled={filled}>27AABCS1429B1Z5</Fill></dd>
+            <dd className="num text-sm"><Fill i={1} filled={filled}>27AAPFU0939F1ZV</Fill></dd>
           </div>
           <div ref={setRow(2)}>
             <Label>Invoice number</Label>
@@ -145,19 +155,19 @@ export function InvoiceReader({ fileName, runKey }: { fileName: string; runKey: 
       <div className="flex items-end justify-between gap-3 border-t bg-muted/50 px-5 py-4">
         <ul className="space-y-1.5 text-sm" aria-label="Validation checks">
           {CHECKS.map((c, k) => (
-            <motion.li
+            <m.li
               key={c}
               initial={false}
-              animate={{ opacity: done ? 1 : 0.35 }}
-              transition={{ duration: 0.4, delay: done ? k * 0.25 : 0 }}
-              className="flex items-center gap-2"
+              animate={{ opacity: done ? 1 : 0.4 }}
+              transition={{ duration: 0.4, delay: done ? k * 0.2 : 0 }}
+              className="flex items-start gap-2"
             >
-              <CircleCheck className={`size-4 shrink-0 ${done ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden="true" />
+              <CircleCheck className={`mt-0.5 size-4 shrink-0 ${done ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden="true" />
               {c}
-            </motion.li>
+            </m.li>
           ))}
         </ul>
-        <Button variant="ghost" size="sm" onClick={() => setReplay((n) => n + 1)} aria-label="Read this invoice again">
+        <Button variant="ghost" size="sm" onClick={() => setRun((n) => n + 1)} aria-label="Read this invoice again">
           <RotateCcw /> Replay
         </Button>
       </div>
